@@ -1,2 +1,57 @@
-# SCRAPBOUND
-The humans are gone. The machines stayed. Wake up.
+# SCRAPBOUND 1.2
+
+No build step and nothing to install. Open `index.html` to play offline.
+
+## Put it online (GitHub Pages)
+1. Create a repository named `<your-name>.github.io` (or any name).
+2. Upload everything in this folder, keeping the `js`, `css` and `fonts` folders.
+3. In the repository: Settings > Pages > Deploy from a branch > `main` / root.
+4. Your game appears at the address GitHub shows there. Online co-op works from this address.
+
+## Turn on the global leaderboard
+1. Create a free project at https://supabase.com
+2. Open the SQL editor, paste `supabase.sql`, run it.
+3. Copy the project URL and the public **anon** (publishable) key into `js/config.js`. Never use the service_role/secret key.
+4. Upload the changed `config.js`.
+
+Until then the leaderboard only shows runs from your own browser.
+
+### Know the limits
+Scores are calculated in the player's browser, so a determined person can post a fake one.
+The database rejects impossible values, but it cannot prove a run happened. Delete bad rows in the
+Supabase table editor. There is also no name filter or posting rate limit.
+
+## Co-op
+Play > Online co-op. One player creates a code, the other types it in. It uses the free public
+PeerJS broker to introduce the two browsers; some school or office networks block direct connections.
+The host should keep the game tab visible.
+
+## Adding content
+Robots, enemies, bosses, arenas, upgrades, cosmetics, quests and achievements are entries in `js/data.js`.
+- New enemy: add the entry, an AI function in `js/enemies.js` and a drawing in `js/art.js`.
+- New robot: add the entry in `js/data.js` and a chassis in `js/robots.js`. Also add it to the list in `supabase.sql`.
+- New arena: add the entry (and add it to `supabase.sql`).
+
+| File | What it holds |
+|---|---|
+| game.js | run state, waves, levelling, camera, rendering |
+| entities.js | player, weapons, projectiles, pickups, damage |
+| enemies.js | enemy AI and boss patterns |
+| art.js | all drawing |
+| ui.js | menus and HUD |
+| save.js | saving, progression, quests, shop |
+| online.js / coop.js | leaderboard and multiplayer |
+| audio.js | sound and music |
+
+## Admin panel
+Settings > Open admin panel, or press the backtick key (`) during a run. It asks for the passcode.
+Runs that use a cheat cannot be posted to the leaderboard from the game.
+
+To change the passcode, open the game, open the browser console and run (capital letters, 12 or more characters):
+
+    await SB.admin.hashCode('YOUR-NEW-CODE', 'any-random-text')
+
+Put the random text in `adminSalt` and the result in `adminHash` in `js/config.js`.
+
+The passcode only keeps casual players out. The game runs in the player's browser, so someone who
+knows developer tools can cheat without it.

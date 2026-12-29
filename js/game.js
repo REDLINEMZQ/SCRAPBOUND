@@ -23,7 +23,7 @@ function newState(arena, net) {
     arena, net, W, H, players: [], meIndex: 0, enemies: [], shots: [], bullets: [], zones: [], turrets: [], pickups: [], parts: [], texts: [], rings: [], arcs: [], delayed: [], queue: [], fxOut: [],
     grid: makeGrid(), nextId: 0, time: 0, wave: 0, phase: 'break', breakT: 2.5, spawnT: 0, hpMult: 1, dmgMult: 1,
     level: 1, xp: 0, xpNeed: 14, pending: 0, loot: 0, waveKind: 'normal', elitesLeft: 0, survive: 0, choices: null, runScrap: 0, kills: 0, bossKills: 0, coreReward: 0, cleared: 0,
-    paused: false, over: false, shake: 0, hurtFlash: 0, banner: null, hazardT: 7, vacuum: false, cam: { x: W / 2, y: H / 2 }, bossIntro: 0, endT: 0
+    paused: false, over: false, shake: 0, hurtFlash: 0, banner: null, hazardT: 7, vacuum: false, cam: { x: W / 2, y: H / 2 }, lootDelay: 0, bars: 0, lookAt: 0, lastBoss: null, endT: 0
   };
 }
 
@@ -78,9 +78,9 @@ function startWave(g) {
   g.elitesLeft = boss ? 0 : w < 8 ? Math.min(1, kind.elites || 0) : kind.elites || 0;
   g.survive = kind.time || 0; g.pool = [...new Set(g.queue)];
   if (boss) {
-    const def = D.bosses[boss], tierMul = w >= 20 ? 3 : w >= 15 ? 2.3 : w >= 10 ? 1.15 : .52;
-    SB.enemies.spawn(boss, W / 2, Math.max(260, g.players[0].y > H / 2 ? H * .25 : H * .75), tierMul * A.mult * (g.players.length > 1 ? 1.6 : 1), g.dmgMult);
-    g.bossIntro = 2.2; Game.banner(def.name, def.sub, 3); E().snd('boss'); E().fx('shake', 0, 0, '', 10);
+    const def = D.bosses[boss], tierMul = w >= 20 ? 3.4 : w >= 15 ? 2.7 : w >= 10 ? 1.45 : .7;
+    SB.enemies.spawn(boss, W / 2, Math.max(260, g.players[0].y > H / 2 ? H * .33 : H * .67), tierMul * A.mult * (g.players.length > 1 ? 1.6 : 1), g.dmgMult * (w === 5 ? .75 : 1)); // the first boss hits softer
+    Game.banner(def.name, def.sub, 3);
   } else {
     Game.banner(kind.name || 'WAVE ' + w, kind.sub || (w === A.waves ? 'Final wave' : g.queue.includes('sentinel') ? 'Elite signal detected' : ''), kind.name ? 2.4 : 1.6); E().snd('wave');
   }
@@ -97,7 +97,7 @@ function clearWave(g) {
   if (g.wave <= 5) for (const p of g.players) p.hp = Math.min(p.maxHp, p.hp + p.maxHp * .25);
   const long = !!A.bosses[g.wave] || g.wave % 4 === 0;
   g.breakT = long ? 7 : 2.6;
-  if (long) { for (const p of g.players) p.hp = Math.min(p.maxHp, p.hp + p.maxHp * .3); Game.banner('AREA SECURE', 'Short break: repairs applied', 3); }
+  if (long) { for (const p of g.players) p.hp = Math.min(p.maxHp, p.hp + p.maxHp * .3); if (!A.bosses[g.wave]) Game.banner('AREA SECURE', 'Short break: repairs applied', 3); }
 }
 
 Game.addXp = n => {
@@ -151,6 +151,7 @@ function effects(g, dt) {
   for (const a of g.arcs) a.t -= dt;
   g.parts = g.parts.filter(p => p.t > 0); g.texts = g.texts.filter(t => t.t > 0); g.rings = g.rings.filter(r => r.t > 0); g.arcs = g.arcs.filter(a => a.t > 0);
   if (g.banner && (g.banner.t -= dt) <= 0) g.banner = null;
+  SB.boss.visual(g, dt);
   g.shake = Math.max(0, g.shake - dt * 40); g.hurtFlash = Math.max(0, g.hurtFlash - dt);
 }
 
@@ -171,14 +172,15 @@ Game.step = dt => {
   readInput(g);
   if (g.paused && !g.net) return;
   if (g.choices) return;
-  if (g.loot > 0 && g.phase !== 'won') { openChoices(g, 'boss'); return; }
-  if (g.pending > 0 && g.phase !== 'won') { openChoices(g, 'level'); return; }
+  const cine = SB.boss.cinematic(g);
+  if (g.lootDelay > 0) g.lootDelay -= dt;
+  if (g.loot > 0 && g.phase !== 'won' && !cine && g.lootDelay <= 0) { openChoices(g, 'boss'); return; }
+  if (g.pending > 0 && g.phase !== 'won' && !cine && g.lootDelay <= 0) { openChoices(g, 'level'); return; }
   g.time += dt;
   SB.admin?.apply(g);
   if (g.phase === 'break') { if ((g.breakT -= dt) <= 0) startWave(g); }
   else if (g.phase === 'won') { if ((g.endT -= dt) <= 0) return Game.end(true); }
-  if (g.bossIntro > 0) g.bossIntro -= dt;
-  if (g.queue.length && (g.spawnT -= dt) <= 0 && g.enemies.length < Math.min(48, g.survive > 0 ? 7 + g.wave : g.wave <= 4 ? 5 + g.wave * 2 : 14 + g.wave * 2)) {
+  if (g.queue.length && !cine && (g.spawnT -= dt) <= 0 && g.enemies.length < Math.min(48, g.survive > 0 ? 7 + g.wave : g.wave <= 4 ? 5 + g.wave * 2 : 14 + g.wave * 2)) {
     const [x, y] = SB.waves.spawnPoint(g, spawnPoint), group = Math.min(g.queue.length, 1 + Math.floor(g.wave / 4));
     for (let i = 0; i < group; i++) SB.waves.maybeElite(g, SB.enemies.spawn(g.queue.pop(), U.clamp(x + U.rand(-60, 60), 90, W - 90), U.clamp(y + U.rand(-60, 60), 90, H - 90), g.hpMult, g.dmgMult));
     g.spawnT = Math.max(.55, 1.5 - g.wave * .05) + (g.wave <= 4 ? .4 : 0);
@@ -195,7 +197,7 @@ Game.step = dt => {
   g.grid.build(g.enemies);
   E().updateProjectiles(dt);
   SB.enemies.updateZones(dt);
-  hazards(g, dt);
+  if (!cine) hazards(g, dt);
   E().updatePickups(dt);
   for (const d of g.delayed) if ((d.t -= dt) <= 0) d.fn();
   g.delayed = g.delayed.filter(d => d.t > 0);
@@ -203,7 +205,6 @@ Game.step = dt => {
   effects(g, dt);
   if (g.players.every(p => p.down)) { if (g.phase !== 'lost') { g.phase = 'lost'; g.endT = 1.4; } if ((g.endT -= dt) <= 0) return Game.end(false); }
   else if (g.phase === 'fight' && !g.queue.length && !g.enemies.length && !g.delayed.length) clearWave(g);
-  SB.audio.music(g.enemies.some(e => e.boss) ? 'boss' : 'game');
 };
 
 Game.effects = effects;
@@ -258,11 +259,13 @@ Game.resize = resize;
 
 function drawZones(g) {
   for (const z of g.zones) {
+    if (Art().bossZone(ctx, z, g.time)) continue;
     if (z.kind === 'warn') {
       const f = 1 - z.t / z.max;
       ctx.fillStyle = z.color + '22'; ctx.strokeStyle = z.color; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(z.x, z.y, z.r, 0, TAU); ctx.fill(); ctx.stroke();
       ctx.fillStyle = z.color + '55'; ctx.beginPath(); ctx.arc(z.x, z.y, z.r * U.clamp(f, 0, 1), 0, TAU); ctx.fill();
+      if (z.boss) Art().bossMarker(ctx, z, g.time);
     } else if (z.kind === 'lane') {
       ctx.save(); ctx.translate(z.x, z.y); ctx.rotate(z.a); ctx.fillStyle = '#ff4d5e22'; ctx.fillRect(0, -z.w / 2, z.len, z.w);
       ctx.fillStyle = '#ff4d5e55'; ctx.fillRect(0, -z.w / 2, z.len * U.clamp(1 - z.t / z.max, 0, 1), z.w); ctx.strokeStyle = '#ff4d5e'; ctx.lineWidth = 2; ctx.strokeRect(0, -z.w / 2, z.len, z.w); ctx.restore();
@@ -342,7 +345,10 @@ function renderGame(t, dt) {
   const g = Game.state, me = Game.me(), A = D.arenas[g.arena], s = view.scale * view.dpr;
   const focus = me.down ? (g.players.find(p => !p.down) || me) : me;
   const vw = view.w / view.scale, vh = view.h / view.scale;
-  const tx = vw >= W ? W / 2 : U.clamp(focus.x, vw / 2, W - vw / 2), ty = vh >= H ? H / 2 : U.clamp(focus.y, vh / 2, H - vh / 2);
+  // boss moments pull the view toward the boss, but never far enough to lose your own robot
+  let lx = focus.x, ly = focus.y;
+  if (g.lastBoss && g.lookAt > .01) { lx += U.clamp((g.lastBoss.x - focus.x) * g.lookAt, -vw * .36, vw * .36); ly += U.clamp((g.lastBoss.y - focus.y - 40) * g.lookAt, -vh * .42, vh * .42); }
+  const tx = vw >= W ? W / 2 : U.clamp(lx, vw / 2, W - vw / 2), ty = vh >= H ? H / 2 : U.clamp(ly, vh / 2, H - vh / 2);
   const k = 1 - Math.pow(.0005, dt); g.cam.x = U.lerp(g.cam.x, tx, k); g.cam.y = U.lerp(g.cam.y, ty, k);
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#05060a'; ctx.fillRect(0, 0, cv.width, cv.height);
   const sx = U.rand(-g.shake, g.shake), sy = U.rand(-g.shake, g.shake);
@@ -401,6 +407,13 @@ function renderGame(t, dt) {
   if (SB.save.data.settings.quality !== 'low') drawAmbient(dt, A.accent);
   const px = view.w / 2 + (focus.x - g.cam.x) * view.scale, py = view.h / 2 + (focus.y - g.cam.y) * view.scale;
   drawVignette(A.dark, px, py);
+  const boss = SB.boss.current(g);
+  if (boss && (boss.phase > 1 || boss.state === 'dying')) { // the arena takes on the boss's phase colour
+    const pulse = .05 + .035 * Math.sin(t * (boss.phase === 3 ? 6 : 3));
+    const gr = ctx.createRadialGradient(view.w / 2, view.h / 2, Math.min(view.w, view.h) * .3, view.w / 2, view.h / 2, Math.max(view.w, view.h) * .7);
+    gr.addColorStop(0, SB.boss.color(boss) + '00'); gr.addColorStop(1, SB.boss.color(boss)); ctx.globalAlpha = pulse * boss.phase; ctx.fillStyle = gr; ctx.fillRect(0, 0, view.w, view.h); ctx.globalAlpha = 1;
+  }
+  if (g.bars > 0) { const bh = Math.min(64, view.h * .09) * g.bars; ctx.fillStyle = '#000'; ctx.fillRect(0, 0, view.w, bh); ctx.fillRect(0, view.h - bh, view.w, bh); }
   if (g.hurtFlash > 0) { ctx.fillStyle = `rgba(255,40,60,${g.hurtFlash * .7})`; ctx.fillRect(0, 0, view.w, view.h); }
   // arrows to off-screen threats when only a few remain
   if (g.enemies.length && g.enemies.length <= 5) for (const e of g.enemies) {

@@ -255,7 +255,7 @@ function settingsPanel() {
     h('div', { class: 'keylist' }, [['W A S D / arrows', 'Move'], ['Mouse', 'Aim'], ['Left click (hold)', 'Attack'], ['Space', 'Dash'], ['Q E R F C', 'Active abilities'], ['Tab or B', 'Upgrade panel'], ['Esc or P', 'Pause'], ['1 2 3', 'Choose upgrade']].map(([k, v]) => h('div', {}, h('kbd', {}, k), h('span', {}, v)))));
 }
 
-const updates = () => modal('Update 1.3', h('ul', {}, ['Ability slots, active abilities on Q E R F and an upgrade panel', 'Evolutions and synergies', 'Boss salvage: weapons and modules', 'Elite machines, new wave types and survival challenges', 'Detailed run statistics', '4 new robot classes: Phantom, Lancer, Tesla and Inferno', 'Every robot redrawn', 'New bright skins, heads, armor, trails and effects', 'New interface, icons and fonts', 'Shaded machines, live floor lighting, bloom and lens flares', 'Gentler first waves and first boss', `${Object.keys(D.robots).length} robots`, '3 arenas, 6 enemy types, 2 bosses', `${D.upgrades.length} upgrades and ${D.cosmetics.length} cosmetics`, 'Daily quests, milestones and achievements', 'Leaderboard with run posting', 'Two-player online co-op (website version)', 'Coming later: new arenas, weapons and game modes'].map(x => h('li', {}, x))), [{ label: 'Close' }]);
+const updates = () => modal('Update 1.4', h('ul', {}, ['Rebuilt boss fights: three phases, new attacks with warnings, transformations and defeat sequences', 'Ability slots, active abilities on Q E R F and an upgrade panel', 'Evolutions and synergies', 'Boss salvage: weapons and modules', 'Elite machines, new wave types and survival challenges', 'Detailed run statistics', '4 new robot classes: Phantom, Lancer, Tesla and Inferno', 'Every robot redrawn', 'New bright skins, heads, armor, trails and effects', 'New interface, icons and fonts', 'Shaded machines, live floor lighting, bloom and lens flares', 'Gentler first waves and first boss', `${Object.keys(D.robots).length} robots`, '3 arenas, 6 enemy types, 2 bosses', `${D.upgrades.length} upgrades and ${D.cosmetics.length} cosmetics`, 'Daily quests, milestones and achievements', 'Leaderboard with run posting', 'Two-player online co-op (website version)', 'Coming later: new arenas, weapons and game modes'].map(x => h('li', {}, x))), [{ label: 'Close' }]);
 const credits = () => modal('Credits', h('div', {}, h('p', {}, 'SCRAPBOUND: an original browser game.'), h('p', { class: 'muted' }, 'Fonts: Chakra Petch and Share Tech Mono (SIL Open Font Licence). '), h('p', { class: 'muted' }, 'All artwork is drawn in code and all sound and music are synthesised in your browser. Co-op networking uses the open-source PeerJS library (MIT licence).')), [{ label: 'Close' }]);
 
 UI.show = (name, arg) => {
@@ -292,9 +292,10 @@ UI.enterGame = () => {
 let H = {};
 function buildHud() {
   const m = (cls) => { const fill = h('i'), label = h('span'); return { el: h('div', { class: 'meter ' + cls }, fill, label), fill, label }; };
-  H = { hp: m('hp'), trail: h('em'), xp: m('xp'), shield: m('shield'), boss: m('bosshp'), wave: h('b'), time: h('span'), scrap: h('b'), level: h('b'), kills: h('span'), dash: h('div', { class: 'dash' }, h('i'), h('span', {}, 'DASH'), h('small', {}, 'Space')), abil: h('div', { class: 'abilities' }), banner: h('div', { class: 'banner' }, h('h2'), h('p')), bossName: h('b') };
+  H = { hp: m('hp'), trail: h('em'), xp: m('xp'), shield: m('shield'), boss: m('bosshp'), poise: h('em', { class: 'poise' }), pips: h('span', { class: 'phasepips' }, h('i'), h('i'), h('i')), bossTag: h('small'), wave: h('b'), time: h('span'), scrap: h('b'), level: h('b'), kills: h('span'), dash: h('div', { class: 'dash' }, h('i'), h('span', {}, 'DASH'), h('small', {}, 'Space')), abil: h('div', { class: 'abilities' }), banner: h('div', { class: 'banner' }, h('h2'), h('p')), bossName: h('b') };
   H.hp.el.prepend(H.trail);
-  H.bossWrap = h('div', { class: 'boss' }, H.bossName, H.boss.el);
+  H.boss.el.append(...SB.boss.THRESHOLD.map(v => h('s', { style: `left:${v * 100}%` })));
+  H.bossWrap = h('div', { class: 'boss' }, h('div', { class: 'bosshead' }, H.bossName, H.pips), H.boss.el, h('div', { class: 'poisebar' }, H.poise), H.bossTag);
   $('hud').replaceChildren(
     h('div', { class: 'tl' }, h('div', { class: 'row' }, h('span', { class: 'lvl' }, H.level), h('div', { class: 'grow' }, H.hp.el, H.shield.el, H.xp.el))),
     h('div', { class: 'tc' }, h('div', { class: 'wavebox' }, H.wave, H.time), H.bossWrap),
@@ -318,8 +319,16 @@ UI.hud = () => {
     ...[...(p.weapon ? [D.weapons[p.weapon]] : []), ...p.rewards.map(id => D.rewards[id])].map(r => h('span', { class: 'chip', style: `--r:${r.color}`, 'data-tip': `${r.name}: ${r.desc}` }, icon(r.icon))),
     ...Object.entries(p.upgrades).map(([id, n]) => { const u = D.upgradeById[id]; return h('span', { class: 'chip', style: `--r:${D.rarity[u.rarity].color}`, 'data-tip': `${u.name}: ${u.desc}` }, icon(id), n > 1 ? h('sub', {}, String(n)) : null); })));
   const boss = g.enemies.find(e => e.boss);
-  set('boss', boss ? boss.type + Math.ceil(boss.hp) : '', () => { H.bossWrap.hidden = !boss; if (boss) { H.bossName.textContent = D.bosses[boss.type].name; H.boss.fill.style.width = U.clamp(boss.hp / boss.maxHp * 100, 0, 100) + '%'; H.boss.label.textContent = boss.type === 'warden' ? 'Phase ' + boss.phase : ''; } });
-  set('banner', g.banner ? g.banner.title + g.banner.sub : '', () => { H.banner.classList.toggle('show', !!g.banner); if (g.banner) { H.banner.children[0].textContent = g.banner.title; H.banner.children[1].textContent = g.banner.sub; } });
+  const tag = !boss ? '' : boss.state === 'stagger' ? 'STAGGERED · hit it now' : boss.state === 'recover' ? 'EXPOSED · extra damage' : boss.state === 'shift' ? 'TRANSFORMING' : boss.state === 'dying' ? 'CRITICAL FAILURE' : boss.state === 'enter' || boss.state === 'awaken' ? 'AWAKENING' : SB.boss.info[boss.type].phases[boss.phase - 1];
+  set('boss', boss ? [boss.type, Math.ceil(boss.hp), boss.phase, tag, Math.round((boss.poise || 0) * 50)].join() : '', () => {
+    H.bossWrap.hidden = !boss; if (!boss) return;
+    const f = U.clamp(boss.hp / boss.maxHp, 0, 1);
+    H.bossWrap.className = `boss ${boss.type} p${boss.phase}${f < .12 ? ' crit' : ''}${boss.state === 'stagger' || boss.state === 'recover' ? ' open' : ''}`;
+    H.bossName.textContent = D.bosses[boss.type].name; H.boss.fill.style.width = f * 100 + '%'; H.boss.label.textContent = Math.ceil(f * 100) + '%';
+    H.poise.style.width = U.clamp((boss.poise || 0) * 100, 0, 100) + '%'; H.bossTag.textContent = tag;
+    [...H.pips.children].forEach((pip, i) => pip.classList.toggle('on', i < boss.phase));
+  });
+  set('banner', g.banner ? g.banner.title + g.banner.sub : '', () => { H.banner.classList.toggle('show', !!g.banner); const big = SB.boss.current(g); H.banner.classList.toggle('low', !!big && big.y < p.y); /* stay off the boss */ if (g.banner) { H.banner.children[0].textContent = g.banner.title; H.banner.children[1].textContent = g.banner.sub; } });
 };
 
 UI.togglePause = () => {

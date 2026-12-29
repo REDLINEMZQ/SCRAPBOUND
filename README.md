@@ -1,4 +1,4 @@
-# SCRAPBOUND 1.3
+# SCRAPBOUND 1.4
 
 No build step and nothing to install. Open `index.html` to play offline.
 
@@ -14,6 +14,11 @@ Passive abilities work on their own. You earn a tech point every second wave and
 An ability evolves at level 5 once you own the stat upgrade shown on its card. Stat upgrades and
 boss rewards use no slot. When your slots are full you can replace an ability, after inspecting it.
 In co-op, both players need the same version of the game.
+
+## Bosses
+Each boss has three phases, starting at full health, 65% and 25%. Red and coloured shapes show where an
+attack will land. After an attack the boss is **exposed** and takes extra damage, and enough damage
+staggers it. Dashing passes through shockwaves and beams.
 
 ## Put it online (GitHub Pages)
 1. Create a repository named `<your-name>.github.io` (or any name).
@@ -43,6 +48,7 @@ The host should keep the game tab visible.
 Robots, enemies, bosses, arenas, upgrades, cosmetics, quests and achievements are entries in `js/data.js`.
 Abilities, synergies, boss rewards and weapons are in `js/abilities.js`; elites and wave patterns in `js/waves.js`.
 - New enemy: add the entry, an AI function in `js/enemies.js` and a drawing in `js/art.js`.
+- New boss: add the entry, its attacks and phase lists in `js/bosses.js` and a drawing in `js/bossart.js`.
 - New robot: add the entry in `js/data.js` and a chassis in `js/robots.js`. Also add it to the list in `supabase.sql`.
 - New arena: add the entry (and add it to `supabase.sql`).
 
@@ -53,7 +59,9 @@ Abilities, synergies, boss rewards and weapons are in `js/abilities.js`; elites 
 | waves.js | elite variants and encounters |
 | loadout.js | ability bar, choice cards, upgrade panel, run stats |
 | entities.js | player, weapons, projectiles, pickups, damage |
-| enemies.js | enemy AI and boss patterns |
+| enemies.js | enemy AI |
+| bosses.js | boss phases, attacks, stagger and defeat |
+| bossart.js | boss drawing and attack warnings |
 | art.js | all drawing |
 | ui.js | menus and HUD |
 | save.js | saving, progression, quests, shop |

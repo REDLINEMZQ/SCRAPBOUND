@@ -235,3 +235,19 @@ input.num{width:80px;text-align:center}
 .loadcols{display:flex;gap:12px;flex-wrap:wrap;width:min(912px,100%)}.loadcols section{flex:1;min-width:280px;padding:12px 16px}
 .loadcols li{color:#6b7697;font-size:13px;padding:3px 0}.loadcols li.on{color:#e8f4ff}.loadcols li b{color:inherit}.loadcols li.on b{color:#7dff9a}
 @media (max-width:900px){.aslot{width:48px;height:54px}.abar{gap:4px}.bl{bottom:80px;max-width:60vw}}
+
+/* ---------- boss health bars ---------- */
+.boss{--b:#ff8a3d}.boss.p2{--b:#ff5a2a}.boss.p3{--b:#ff2e3f}.boss.warden{--b:#4fd8ff}.boss.warden.p2{--b:#a77bff}.boss.warden.p3{--b:#ff4fc3}
+.bosshead{display:flex;justify-content:center;align-items:center;gap:12px;flex-wrap:wrap}.boss .bosshead b{color:#fff;text-shadow:0 0 12px var(--b),0 0 3px #000}
+.phasepips{display:inline-flex;gap:5px}.phasepips i{width:9px;height:9px;transform:rotate(45deg);border:1px solid var(--b);background:#0008}.phasepips i.on{background:var(--b);box-shadow:0 0 8px var(--b)}
+.boss .meter.bosshp{box-shadow:inset 0 0 0 1px var(--b),0 0 18px color-mix(in srgb,var(--b) 45%,transparent)}
+.boss .meter.bosshp i{background:linear-gradient(180deg,#fff,var(--b) 45%,color-mix(in srgb,var(--b) 45%,#000))}
+.boss .meter.bosshp s{position:absolute;top:0;bottom:0;width:3px;margin-left:-1px;background:#fff;box-shadow:0 0 0 1px #000;z-index:2}
+.boss.titan .meter.bosshp{clip-path:polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px)}
+.boss.warden .meter.bosshp{clip-path:polygon(10px 0,calc(100% - 10px) 0,100% 50%,calc(100% - 10px) 100%,10px 100%,0 50%)}
+.poisebar{height:4px;margin:3px 14px 0;background:#0009}.poisebar em{display:block;height:100%;width:0;background:#ffe14d;box-shadow:0 0 6px #ffe14d}
+.boss small{display:block;margin-top:2px;font-weight:700;letter-spacing:.2em;font-size:11px;color:var(--b)}.boss.open small{color:#ffe14d}
+.boss.crit .meter.bosshp{animation:crit .4s infinite alternate}@keyframes crit{to{filter:brightness(1.7)}}
+.banner.low{top:64%}
+.banner h2{text-wrap:balance}
+@media (max-width:560px){.br{bottom:76px}}

@@ -12,6 +12,7 @@ En.spawn = (type, x, y, hpMult = 1, dmgMult = 1) => {
     speed: def.speed * U.rand(.92, 1.08), spawn: boss ? 2 : .8, flash: 0, kx: 0, ky: 0, face: 0, cd: U.rand(1, 2.2), wind: 0, fuse: 0, lunge: 0, bladeCd: 0, touch: 0,
     state: 'move', t: 0, phase: 1, seq: 0, strafe: Math.random() < .5 ? -1 : 1, dead: false };
   g.enemies.push(e);
+  if (boss) SB.boss.init(e);
   return e;
 };
 
@@ -84,64 +85,6 @@ const AI = {
       if (e.seq === 2) for (let i = 0; i < 3; i++) danger(p.x + (i ? U.rand(-140, 140) : 0), p.y + (i ? U.rand(-140, 140) : 0), 72, .9 + i * .18, dmg, '#ff5ad1');
     }
   },
-
-  titan(e, p, d, a, dt) {
-    const dmg = D.bosses.titan.dmg * e.dmgMult, rage = e.hp < e.maxHp * .5;
-    if (e.state === 'move') {
-      e.face = a; if (d > 110) move(e, a, e.speed * (rage ? 1.35 : 1), dt);
-      if (e.cd <= 0) {
-        e.state = d < 190 ? (e.seq++ % 3 === 2 ? 'shock' : 'slam') : ['charge', 'shock', 'charge'][e.seq++ % 3];
-        e.t = e.wind = e.state === 'charge' ? .95 : e.state === 'slam' ? .75 : 1; E().snd('warn');
-        if (e.state === 'slam') danger(e.x + Math.cos(a) * 90, e.y + Math.sin(a) * 90, 125, .75, dmg);
-        if (e.state === 'shock') danger(e.x, e.y, 130, 1, dmg);
-        if (e.state === 'charge') { e.cx = a; G().zones.push({ kind: 'lane', x: e.x, y: e.y, a, len: 720, w: 130, t: .95, max: .95 }); }
-      }
-    } else if (e.state === 'charge') {
-      if (e.t - dt > 0) e.t -= dt;
-      else { e.state = 'rush'; e.t = .85; e.face = e.cx; e.touch = 0; }
-    } else if (e.state === 'rush') {
-      move(e, e.cx, 850, dt); e.t -= dt; e.lunge = .2;
-      E().fx('spark', e.x, e.y + 30, '#ffa13d', 2);
-      if (e.t <= 0 || e.x < 150 || e.y < 150 || e.x > G().W - 150 || e.y > G().H - 150) { e.state = 'move'; e.cd = rage ? .8 : 1.6; E().fx('shake', 0, 0, '', 9); if (rage) wave(e.x, e.y, 330, 420, dmg * .7, '#ffa13d'); }
-    } else {
-      e.t -= dt;
-      if (e.t <= 0) {
-        e.lunge = .35; E().fx('shake', 0, 0, '', 10); E().snd('boom');
-        if (e.state === 'shock') { wave(e.x, e.y, 620, 360, dmg * .8, '#ffa13d'); if (rage) G().delayed.push({ t: .45, fn: () => { if (!e.dead) wave(e.x, e.y, 620, 360, dmg * .8, '#ff6a3d'); } }); }
-        e.state = 'move'; e.cd = rage ? 1 : 1.9;
-      }
-    }
-  },
-
-  warden(e, p, d, a, dt) {
-    const dmg = D.bosses.warden.dmg * e.dmgMult, f = e.hp / e.maxHp, phase = f > .66 ? 1 : f > .33 ? 2 : 3;
-    e.face = a;
-    if (phase !== e.phase) {
-      e.phase = phase; e.state = 'move'; e.cd = 1.6; G().bullets = [];
-      E().fx('text', e.x, e.y - 90, '#fff', 2, phase === 2 ? 'PHASE 2' : 'MELTDOWN'); E().fx('ring', e.x, e.y, '#fff', 260); E().snd('boss'); E().fx('shake', 0, 0, '', 12);
-      for (let i = 0; i < phase; i++) En.spawn('drone', e.x + U.rand(-90, 90), e.y + U.rand(-90, 90), G().hpMult, G().dmgMult);
-    }
-    const g = G();
-    if (e.state === 'move') {
-      if (d > 360) move(e, a, e.speed, dt); else if (d < 240) move(e, a + Math.PI, e.speed * .8, dt); else move(e, a + Math.PI / 2 * e.strafe, e.speed * .7, dt);
-      if (e.cd <= 0) {
-        const moves = phase === 1 ? ['volley', 'ring', 'mortar'] : phase === 2 ? ['ring', 'spiral', 'mortar', 'volley'] : ['spiral', 'mortar', 'pulse', 'ring', 'volley'];
-        e.state = moves[e.seq++ % moves.length]; e.wind = .7; e.t = e.state === 'spiral' ? 3.2 : e.state === 'volley' ? 1.6 : .9; e.tick = .7; e.strafe *= -1; E().snd('warn');
-        if (e.state === 'mortar') for (let i = 0; i < 3 + phase * 2; i++) { const t = U.pick(g.players.filter(q => !q.down)) || p; danger(t.x + (i ? U.rand(-230, 230) : 0), t.y + (i ? U.rand(-230, 230) : 0), 80, 1 + i * .14, dmg * 1.3, '#4fd8ff'); }
-        if (e.state === 'pulse') danger(e.x, e.y, 210, 1, dmg * 1.6, '#ff5ad1');
-      }
-    } else {
-      e.t -= dt; e.tick -= dt;
-      if (e.tick <= 0) {
-        if (e.state === 'volley') { e.tick = .38; for (let i = -phase; i <= phase; i++) bullet(e.x, e.y, a + i * .17, 390, dmg * .75, '#6fe6ff'); }
-        else if (e.state === 'spiral') { e.tick = .09; e.spin = (e.spin || 0) + .23; const arms = phase === 3 ? 4 : 3; for (let i = 0; i < arms; i++) bullet(e.x, e.y, e.spin + i * TAU / arms, 230, dmg * .65, '#b98bff'); }
-        else if (e.state === 'ring') { e.tick = .35; e.spin = (e.spin || 0) + .13; ringShot(e, 16 + phase * 3, 210 + phase * 20, dmg * .7, '#6fe6ff', e.spin); }
-        else if (e.state === 'pulse') { e.tick = 9; wave(e.x, e.y, 700, 330, dmg, '#ff5ad1'); }
-        else e.tick = 9;
-      }
-      if (e.t <= 0) { e.state = 'move'; e.cd = 1.9 - phase * .35; }
-    }
-  }
 };
 
 En.update = dt => {
@@ -153,6 +96,7 @@ En.update = dt => {
     let p = null, bd = Infinity;
     for (const q of g.players) { const d = U.dist2(e.x, e.y, q.x, q.y); if (!q.down && d < bd) { bd = d; p = q; } }
     if (!p) continue;
+    if (e.boss) { e.touch -= dt; e.bladeCd -= dt; if (e.orbCd > 0) e.orbCd -= dt; e.kx = e.ky = 0; SB.boss.update(e, p, dt); continue; }
     const d = Math.sqrt(bd), a = U.angle(e.x, e.y, p.x, p.y);
     const quick = e.affix === 'overcharged' ? 1.6 : 1;
     e.cd -= dt * quick; e.bladeCd -= dt; e.touch -= dt; if (e.lunge > 0) e.lunge -= dt; if (e.orbCd > 0) e.orbCd -= dt;
@@ -168,7 +112,7 @@ En.update = dt => {
     e.speed = speed; e.dmgMult = dmgMult;
     e.x += e.kx * dt; e.y += e.ky * dt; const fr = Math.pow(.002, dt); e.kx *= fr; e.ky *= fr;
     // soft separation using the spatial grid
-    if (!e.boss) for (const o of g.grid.near(e.x, e.y)) {
+    for (const o of g.grid.near(e.x, e.y)) {
       if (o === e || o.dead) continue;
       const min = (e.r + o.r) * .85, d2 = U.dist2(e.x, e.y, o.x, o.y);
       if (d2 < min * min && d2 > .01) { const dd = Math.sqrt(d2), push = (min - dd) / dd * (o.boss ? 1 : .5); e.x += (e.x - o.x) * push; e.y += (e.y - o.y) * push; }
@@ -176,8 +120,8 @@ En.update = dt => {
     e.x = U.clamp(e.x, 60, g.W - 60); e.y = U.clamp(e.y, 60, g.H - 60);
     // contact damage
     if (e.type !== 'bomber' && e.touch <= 0) for (const q of g.players) if (!q.down && U.dist2(e.x, e.y, q.x, q.y) < (e.r + q.r * .8) ** 2) {
-      const base = (D.bosses[e.type] || D.enemies[e.type]).dmg * (e.led ? 1.3 : 1);
-      E().hurtPlayer(q, base * e.dmgMult * (e.state === 'rush' ? 1.2 : e.boss ? .7 : 1), e.x, e.y); e.touch = .7;
+      const base = D.enemies[e.type].dmg * (e.led ? 1.3 : 1);
+      E().hurtPlayer(q, base * e.dmgMult, e.x, e.y); e.touch = .7;
     }
   }
   g.enemies = g.enemies.filter(e => !e.dead);
@@ -187,6 +131,8 @@ En.updateZones = dt => {
   const g = G(), add = [];
   for (const z of g.zones) {
     if (z.kind === 'well' || z.kind === 'mark') SB.abil.updateZone(z, dt);
+    else if (z.kind === 'beam' || z.kind === 'burn') SB.boss.updateZone(z, dt);
+    else if (z.kind === 'wreck') z.t -= dt;
     else if (z.kind === 'warn' || z.kind === 'lane') {
       z.t -= dt;
       if (z.t <= 0 && z.kind === 'warn') {

@@ -152,41 +152,6 @@ Art.enemy = (c, e, t) => {
   if (e.hp < e.maxHp && e.hp > 0) { const w = r * 2, bx = e.x - r, by = e.y - r - 13; c.fillStyle = 'rgba(2,3,8,.8)'; c.fillRect(bx - 1, by - 1, w + 2, 5); c.fillStyle = col; c.fillRect(bx, by, w * e.hp / e.maxHp, 3); c.fillStyle = 'rgba(255,255,255,.45)'; c.fillRect(bx, by, w * e.hp / e.maxHp, 1); }
 };
 
-/* ---------- bosses ---------- */
-Art.boss = (c, b, t) => {
-  const def = D.bosses[b.type], r = def.r, col = b.type === 'warden' && b.phase === 3 ? '#ff5ad1' : b.type === 'warden' && b.phase === 2 ? '#a77bff' : def.color;
-  const flash = b.flash > 0, a = b.face || 0;
-  c.save(); c.translate(b.x, b.y); Art.shadow(c, 0, 8, r * 1.25);
-  if (b.spawn > 0) { c.globalAlpha = Math.max(.15, 1 - b.spawn / 2); Art.flare(c, 0, 0, r * 6, col, b.spawn / 2); }
-  Art.glow(c, 0, r * .3, r * 2.6, col, .22);
-  if (b.type === 'titan') {
-    c.save(); c.rotate(a);
-    for (const k of [-1, 1]) { rrect(c, -r * .92, k * r * .86 - 19, r * 1.65, 38, 14); paint(c, tube(c, k * r * .86 - 19, 38, '#343c50'), '#05070c', 2); c.fillStyle = 'rgba(175,190,220,.28)'; for (let i = 0; i < 8; i++) c.fillRect(-r * .86 + ((i * 13 + t * 30) % (r * 1.48)), k * r * .86 - 15, 3, 30); }
-    rrect(c, -r * .78, -r * .72, r * 1.5, r * 1.44, 18); paint(c, steel(c, r, flash ? '#ffffff' : '#8f5c34'), '#2a170a', 2);
-    rrect(c, -r * .62, -r * .56, r * .96, r * 1.12, 10); paint(c, steel(c, r * .8, flash ? '#ffffff' : '#6d4326'), 'rgba(255,180,61,.45)', 1);
-    c.save(); rrect(c, -r * .74, -r * .5, 16, r, 3); c.clip(); for (let i = -6; i <= 6; i++) { c.fillStyle = i % 2 ? '#14171f' : '#e3b02b'; c.beginPath(); c.moveTo(-r * .76, i * 10); c.lineTo(-r * .76 + 20, i * 10 - 12); c.lineTo(-r * .76 + 20, i * 10 - 2); c.lineTo(-r * .76, i * 10 + 10); c.fill(); } c.restore();
-    for (const i of [-1, 1]) for (let j = 0; j < 4; j++) bolt(c, -r * .5 + j * r * .27, i * r * .63, 2.6);
-    const sw = b.wind > 0 ? -.8 : b.lunge;
-    for (const k of [-1, 1]) { c.save(); c.translate(r * .25, k * r * .72); c.rotate(k * (.25 - sw * .5)); limb(c, 0, -12, r * .98, 24, '#464f66', 9); limb(c, 8, -5, r * .5, 10, '#8b96ad', 4); circle(c, 4, 0, 14); paint(c, steel(c, 15, '#59637a', 4, 0)); rrect(c, r * .74, -26, 42, 52, 12); paint(c, steel(c, 36, flash ? '#ffffff' : '#6c768d', r * .74 + 21, 0), '#05070c', 2); c.fillStyle = col; c.fillRect(r * .74 + 33, -18, 4, 36); Art.glow(c, r * .74 + 36, 0, 24, col, .5); c.restore(); }
-    circle(c, r * .12, 0, r * .33); paint(c, '#100904', 'rgba(255,190,110,.6)', 3);
-    for (let i = 0; i < 6; i++) { c.save(); c.translate(r * .12, 0); c.rotate(t * 2 + i * TAU / 6); c.fillStyle = 'rgba(255,170,80,.35)'; c.fillRect(r * .14, -2, r * .14, 4); c.restore(); }
-    lens(c, r * .12, 0, r * .13, col, 6); c.restore();
-    rim(c, r * .9, col, .6);
-  } else {
-    const d = r + 27 + (b.wind > 0 ? 14 : 0);
-    c.strokeStyle = col + '55'; c.lineWidth = 1; circle(c, 0, 0, d); c.stroke();
-    for (let i = 0; i < 6; i++) { const k = t * .7 * b.phase + i * TAU / 6; c.save(); c.translate(Math.cos(k) * d, Math.sin(k) * d); c.rotate(k); rrect(c, -8, -16, 16, 32, [9, 9, 9, 9]); paint(c, steel(c, 18, flash ? '#ffffff' : '#384a68'), col, 1.2); c.fillStyle = col; c.fillRect(-2, -9, 3, 18); Art.glow(c, 0, 0, 20, col, .45); c.restore(); }
-    c.lineCap = 'round'; c.strokeStyle = col; c.lineWidth = 3; for (let i = 0; i < 4; i++) { c.beginPath(); c.arc(0, 0, r + 7, -t * 1.6 + i * TAU / 4, -t * 1.6 + i * TAU / 4 + .9); c.stroke(); }
-    ngon(c, 10, r, t * .2); paint(c, steel(c, r, flash ? '#ffffff' : '#57688a'), '#070b14', 2);
-    ngon(c, 10, r * .84, t * .2); paint(c, steel(c, r * .9, '#2b374f'), col + '88', 1);
-    for (let i = 0; i < 10; i++) bolt(c, Math.cos(t * .2 + i * TAU / 10) * r * .92, Math.sin(t * .2 + i * TAU / 10) * r * .92, 2.2);
-    ngon(c, 6, r * .58, -t * .5); paint(c, '#070b14', col, 1.6);
-    rim(c, r, col); lens(c, Math.cos(a) * 9, Math.sin(a) * 9, r * .25, col, 5);
-    Art.flare(c, Math.cos(a) * 9, Math.sin(a) * 9, r * 2.6, col, .45 + Math.sin(t * 5) * .2);
-  }
-  c.restore();
-};
-
 /* ---------- arenas ---------- */
 // Floor and scenery are painted once. The returned canvas carries the lamp list used for live lighting.
 Art.arena = (id, W, H) => {

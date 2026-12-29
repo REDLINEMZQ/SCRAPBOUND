@@ -1,5 +1,5 @@
 'use strict';
-const SB = window.SB = { VERSION: '1.3.0' };
+const SB = window.SB = { VERSION: '1.4.0' };
 const U = SB.util = {
   TAU: Math.PI * 2,
   clamp: (v, a, b) => v < a ? a : v > b ? b : v,

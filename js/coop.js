@@ -125,7 +125,7 @@ function snapshot(g) {
   return {
     t: 'snap', time: R2(g.time), wave: g.wave, level: g.level, xp: R(g.xp), xpNeed: g.xpNeed, scrap: R(g.runScrap), kills: g.kills, banner: g.banner, choosing: !!g.choices, choiceKind: g.choiceKind, survive: R2(g.survive),
     players: g.players.map(p => ({ x: R(p.x), y: R(p.y), aim: R2(p.aim), move: p.move, hp: R(p.hp), maxHp: R(p.maxHp), shield: R(p.shield), maxShield: p.maxShield, dashCd: R2(p.dashCd), dashCdMax: R2(p.dashCdMax), down: p.down, inv: R2(p.inv), flash: R2(p.flash), recoil: R2(p.recoil), swing: R2(p.swing), bladeA: R2(p.bladeA), mods: p.mods, upgrades: p.upgrades, abil: p.abil, slots: p.slots, tp: p.tp, rewards: p.rewards, weapon: p.weapon, ocT: R2(p.ocT), domeT: R2(p.domeT), orbA: R2(p.orbA), bladeR: R(p.bladeR || 82), cdMul: p.cdMul, stats: p.stats, drones: p.drones.map(d => ({ x: R(d.x), y: R(d.y) })) })),
-    enemies: g.enemies.map(e => [e.id, e.type, R(e.x), R(e.y), R(e.hp), R(e.maxHp), R2(e.face), R2(e.spawn), R2(e.flash), R2(e.wind), R2(e.fuse), R2(e.lunge), e.phase, e.affix || 0, e.stun > 0 ? 1 : 0]),
+    enemies: g.enemies.map(e => [e.id, e.type, R(e.x), R(e.y), R(e.hp), R(e.maxHp), R2(e.face), R2(e.spawn), R2(e.flash), R2(e.wind), R2(e.fuse), R2(e.lunge), e.phase, e.affix || 0, e.stun > 0 ? 1 : 0, ...(e.boss ? [e.state, e.atk, R2(e.t), R2(e.dur), R2(e.poise), R2(e.hurtT), e.rushing ? 1 : 0] : [])]),
     shots: g.shots.map(s => [R(s.x), R(s.y), R(s.vx), R(s.vy), R2(s.a), s.fx, s.ally ? 1 : 0]),
     bullets: g.bullets.map(b => [R(b.x), R(b.y), R(b.vx), R(b.vy), b.r, b.color]),
     zones: g.zones.map(z => { const { owner, hit, ...rest } = z; return rest; }),
@@ -145,9 +145,10 @@ function apply(g, m) {
     if (Math.abs(p.x - x) > 200 || Math.abs(p.y - y) > 200) { p.x = x; p.y = y; }
   });
   const old = new Map(g.enemies.map(e => [e.id, e]));
-  g.enemies = m.enemies.map(([id, type, x, y, hp, maxHp, face, spawn, flash, wind, fuse, lunge, phase, affix, stun]) => {
+  g.enemies = m.enemies.map(([id, type, x, y, hp, maxHp, face, spawn, flash, wind, fuse, lunge, phase, affix, stun, state, atk, t, dur, poise, hurtT, rushing]) => {
     const e = old.get(id) || { id, type, x, y, boss: !!D.bosses[type], r: (D.bosses[type] || D.enemies[type]).r };
     if (affix && !e.elite) { e.elite = true; e.affix = affix; e.r = Math.round(e.r * 1.25); }
+    if (e.boss) Object.assign(e, { state, atk, t, dur, poise, hurtT, rushing: !!rushing });
     return Object.assign(e, { tx: x, ty: y, hp, maxHp, face, spawn, flash, wind, fuse, lunge, phase, stun });
   });
   g.shots = m.shots.map(([x, y, vx, vy, a, fx, ally]) => ({ x, y, vx, vy, a, fx, ally }));

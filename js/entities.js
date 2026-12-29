@@ -62,13 +62,15 @@ E.hurtEnemy = (e, amount, p, kx = 0, ky = 0, crit = false, quiet = false) => {
   if (e.dead || e.spawn > 0) return false;
   if (SB.admin?.oneHit && p === SB.game.me()) amount = Math.max(amount, e.hp);
   if (e.affix === 'armored') amount *= .5;
+  if (e.boss && (amount = SB.boss.damage(e, amount)) <= 0) return false;
   if (p?.stats) p.stats.dealt += Math.max(0, Math.min(amount, e.hp));
   e.hp -= amount; e.flash = .09; e.sinceHit = 0;
   const heavy = e.boss ? .02 : e.type === 'bruiser' || e.type === 'sentinel' ? .25 : 1;
   e.kx += kx * heavy; e.ky += ky * heavy;
   if (!quiet || crit) E.fx('text', e.x, e.y - e.r, crit ? '#ffd23d' : '#e8f4ff', crit ? 2 : 1, String(Math.round(amount)));
   snd('hit');
-  if (e.hp <= 0) SB.enemies.kill(e, p);
+  if (e.boss) SB.boss.hit(e, amount, p);
+  else if (e.hp <= 0) SB.enemies.kill(e, p);
   return true;
 };
 E.explode = (x, y, radius, dmg, p, color = '#ffa13d') => {

@@ -20,6 +20,7 @@ E.createPlayer = (kind, look, name, x, y) => {
   if (kind === 'lancer') { p.mods.pierce = 2; p.shotSpeed = 1100; }
   if (kind === 'tesla') p.mods.arc = 1;
   if (kind === 'inferno') { p.mods.explosive = 1; p.mods.afterburn = 1; }
+  SB.abil.init(p);
   return p;
 };
 E.allyMult = p => p.kind === 'engineer' ? 1.4 : 1;
@@ -60,7 +61,9 @@ E.snd = snd;
 E.hurtEnemy = (e, amount, p, kx = 0, ky = 0, crit = false, quiet = false) => {
   if (e.dead || e.spawn > 0) return false;
   if (SB.admin?.oneHit && p === SB.game.me()) amount = Math.max(amount, e.hp);
-  e.hp -= amount; e.flash = .09;
+  if (e.affix === 'armored') amount *= .5;
+  if (p?.stats) p.stats.dealt += Math.max(0, Math.min(amount, e.hp));
+  e.hp -= amount; e.flash = .09; e.sinceHit = 0;
   const heavy = e.boss ? .02 : e.type === 'bruiser' || e.type === 'sentinel' ? .25 : 1;
   e.kx += kx * heavy; e.ky += ky * heavy;
   if (!quiet || crit) E.fx('text', e.x, e.y - e.r, crit ? '#ffd23d' : '#e8f4ff', crit ? 2 : 1, String(Math.round(amount)));
@@ -79,6 +82,9 @@ E.hurtPlayer = (p, amount, sx, sy) => {
   if (SB.admin?.god && p === SB.game.me()) return;
   let dmg = amount * (1 - p.armor);
   p.shieldWait = 7;
+  dmg = SB.abil.absorb(p, dmg);
+  p.stats.taken += Math.min(dmg, p.hp + p.shield);
+  SB.abil.onHit(p);
   if (p.shield > 0) { const a = Math.min(p.shield, dmg); p.shield -= a; dmg -= a; E.fx('spark', p.x, p.y, '#6fe6ff', 8); }
   p.inv = .45;
   if (sx !== undefined) { const a = U.angle(sx, sy, p.x, p.y); p.vx += Math.cos(a) * 260; p.vy += Math.sin(a) * 260; }
@@ -96,14 +102,17 @@ E.hurtPlayer = (p, amount, sx, sy) => {
 
 /* ---------- weapons ---------- */
 E.shoot = (p, x, y, a, dmg, opts = {}) => {
-  G().shots.push({ x, y, vx: Math.cos(a) * p.shotSpeed, vy: Math.sin(a) * p.shotSpeed, a, dmg, owner: p, r: 5, life: .85, fx: p.look.attack,
-    pierce: opts.ally ? 0 : p.mods.pierce || 0, bounce: opts.ally ? 0 : p.mods.ricochet || 0, explosive: opts.ally ? 0 : p.mods.explosive || 0, ally: !!opts.ally, hit: new Set() });
+  const w = opts.weapon, v = p.shotSpeed * (w?.speed || 1);
+  G().shots.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, a, dmg, owner: p, r: w?.dmg > 1.5 ? 9 : 5, life: w?.life || .85, fx: p.look.attack,
+    pierce: opts.ally ? opts.pierce || 0 : (p.mods.pierce || 0) + (w?.pierce || 0), bounce: opts.ally ? 0 : p.mods.ricochet || 0, explosive: opts.ally ? 0 : (p.mods.explosive || 0) + (w?.explosive || 0), ally: !!opts.ally, hit: new Set() });
 };
 function attack(p) {
-  p.atkCd = 1 / (p.rate * (p.haste > 0 ? 1.4 : 1));
+  p.atkCd = 1 / (p.rate * (p.haste > 0 ? 1.4 : 1) * (p.ocT > 0 ? 1 + p.ocPow : 1));
   p.attacks++; p.recoil = 1;
-  const n = 1 + (p.mods.multi || 0), spread = .13;
-  for (let i = 0; i < n; i++) E.shoot(p, p.x + Math.cos(p.aim) * p.r * 1.5, p.y + Math.sin(p.aim) * p.r * 1.5, p.aim + (i - (n - 1) / 2) * spread, p.damage);
+  const w = D.weapons[p.weapon];
+  if (w) p.atkCd /= w.rate;
+  const n = (w?.count || 1) + (p.mods.multi || 0), spread = w?.spread || .13;
+  for (let i = 0; i < n; i++) E.shoot(p, p.x + Math.cos(p.aim) * p.r * 1.5, p.y + Math.sin(p.aim) * p.r * 1.5, p.aim + (i - (n - 1) / 2) * spread + (w?.jitter ? U.rand(-w.jitter, w.jitter) : 0), p.damage * (w?.dmg || 1), { weapon: w });
   // Close-range arc: the arm swings at anything in reach.
   if (p.meleeCd <= 0) {
     let swung = false;
@@ -144,6 +153,7 @@ E.updatePlayer = (p, dt) => {
     if (p.kind === 'phantom') p.edge = 1.5;
     if (p === g.players[0]) SB.save.bump('dashes');
     snd('dash');
+    SB.abil.onDash(p);
   }
   inp.dash = false;
   if (p.dashT > 0) {
@@ -153,7 +163,8 @@ E.updatePlayer = (p, dt) => {
     if (p.kind === 'tank') for (const e of g.enemies) if (!e.dead && !p.dashHit.has(e) && U.dist2(p.x, p.y, e.x, e.y) < (p.r + e.r + 14) ** 2) { p.dashHit.add(e); E.hurtEnemy(e, p.damage * 3.5, p, p.dashX * 600, p.dashY * 600); E.fx('shake', 0, 0, '', 3); }
   } else {
     const k = 1 - Math.pow(.0001, dt); // quick acceleration, short slide
-    p.vx = U.lerp(p.vx, mx * p.speed, k); p.vy = U.lerp(p.vy, my * p.speed, k);
+    const boost = p.ocT > 0 && SB.abil.get(p, 'overclock')?.lv >= 5 ? 1.25 : 1;
+    p.vx = U.lerp(p.vx, mx * p.speed * boost, k); p.vy = U.lerp(p.vy, my * p.speed * boost, k);
     p.x += p.vx * dt; p.y += p.vy * dt;
   }
   p.x = U.clamp(p.x, 80, g.W - 80); p.y = U.clamp(p.y, 80, g.H - 80);
@@ -163,21 +174,24 @@ E.updatePlayer = (p, dt) => {
   if (p.mods.regen) p.hp = Math.min(p.maxHp, p.hp + p.mods.regen * dt);
   p.shieldWait -= dt; if (p.shieldWait <= 0 && p.shield < p.maxShield) p.shield = Math.min(p.maxShield, p.shield + 20 * dt);
   // companions
-  const nd = p.mods.drones || 0;
+  const nd = (p.mods.drones || 0) + SB.abil.droneCount(p), ds = SB.abil.droneStats(p);
   while (p.drones.length < nd) p.drones.push({ x: p.x, y: p.y, cd: U.rand(.6) });
+  if (p.drones.length > nd) p.drones.length = nd;
   p.drones.forEach((d, i) => {
     const a = g.time * 1.4 + i * TAU / nd, k = 1 - Math.pow(.01, dt);
     d.x = U.lerp(d.x, p.x + Math.cos(a) * 58, k); d.y = U.lerp(d.y, p.y + Math.sin(a) * 58 - 14, k);
-    if ((d.cd -= dt) <= 0) { const e = E.nearest(d.x, d.y, 430); if (e) { d.cd = .75; E.shoot(p, d.x, d.y, U.angle(d.x, d.y, e.x, e.y), p.damage * .55 * E.allyMult(p), { ally: true }); } }
+    if ((d.cd -= dt) <= 0) { const e = E.nearest(d.x, d.y, 430); if (e) { d.cd = ds.cd; E.shoot(p, d.x, d.y, U.angle(d.x, d.y, e.x, e.y), p.damage * .55 * ds.dmg * E.allyMult(p), { ally: true, pierce: ds.pierce }); } }
   });
   if (p.mods.blades) {
-    p.bladeA += dt * 3.2;
+    const bs = SB.abil.bladeStats(p);
+    p.bladeA += dt * 3.2 * bs.spin; p.bladeR = bs.radius;
     for (let i = 0; i < p.mods.blades; i++) {
-      const a = p.bladeA + i * TAU / p.mods.blades, bx = p.x + Math.cos(a) * 82, by = p.y + Math.sin(a) * 82;
-      for (const e of g.enemies) if (!e.dead && e.bladeCd <= 0 && U.dist2(bx, by, e.x, e.y) < (e.r + 14) ** 2) { e.bladeCd = .35; E.hurtEnemy(e, p.damage * .9, p, Math.cos(a) * 140, Math.sin(a) * 140); }
+      const a = p.bladeA + i * TAU / p.mods.blades, bx = p.x + Math.cos(a) * bs.radius, by = p.y + Math.sin(a) * bs.radius;
+      for (const e of g.enemies) if (!e.dead && e.bladeCd <= 0 && U.dist2(bx, by, e.x, e.y) < (e.r + 14) ** 2) { e.bladeCd = .35; E.hurtEnemy(e, p.damage * bs.dmg, p, Math.cos(a) * 140, Math.sin(a) * 140); }
     }
   }
-  if (p.mods.turret && (p.turretCd -= dt) <= 0) { p.turretCd = 14; g.turrets.push({ x: p.x, y: p.y, t: 8, cd: 0, a: 0, owner: p, n: p.mods.turret }); snd('ui'); }
+  if (p.mods.turret && (p.turretCd -= dt) <= 0) { const ts = SB.abil.turretStats(p); p.turretCd = ts.every; g.turrets.push({ x: p.x, y: p.y, t: ts.life, cd: 0, a: 0, owner: p }); snd('ui'); }
+  SB.abil.update(p, dt);
 };
 
 E.updateProjectiles = dt => {
@@ -214,7 +228,10 @@ E.updateProjectiles = dt => {
     t.t -= dt;
     const e = E.nearest(t.x, t.y, 480);
     if (e) t.a = U.angle(t.x, t.y, e.x, e.y);
-    if ((t.cd -= dt) <= 0 && e) { t.cd = .42 - t.n * .06; E.shoot(t.owner, t.x, t.y, t.a, t.owner.damage * .6 * E.allyMult(t.owner), { ally: true }); }
+    if ((t.cd -= dt) <= 0 && e) {
+      const ts = SB.abil.turretStats(t.owner); t.cd = ts.rate; t.big = ts.shots > 1;
+      for (let i = 0; i < ts.shots; i++) E.shoot(t.owner, t.x, t.y, t.a + (i - (ts.shots - 1) / 2) * .18, t.owner.damage * .6 * ts.dmg * E.allyMult(t.owner), { ally: true });
+    }
   }
   g.turrets = g.turrets.filter(t => t.t > 0);
 };

@@ -65,7 +65,7 @@ function lost(conn) {
   if (g && g.net && !g.over) {
     if (g.net === 'guest') SB.game.bank(SB.game.summary(false));
     if (Co.role === 'host') { // keep playing solo
-      g.players.length = 1; if (g.choices) { g.choices.length = 1; if (g.choices[0].picked) { g.choices = null; g.pending--; SB.ui.hideUpgrades(); } }
+      g.players.length = 1; if (g.choices) { g.choices.length = 1; SB.game.finishChoices(); }
       g.net = null; SB.toast('Partner disconnected. You are on your own.');
     } else { SB.game.leave(); SB.ui.show('coop'); SB.toast('The host disconnected.'); }
   } else SB.toast('Partner disconnected.');
@@ -90,13 +90,15 @@ function handle(m, status) {
     } else if (m.t === 'input' && g?.players[1]) {
       const i = g.players[1].input;
       i.x = U.clamp(+m.x || 0, -1, 1); i.y = U.clamp(+m.y || 0, -1, 1); i.aim = +m.aim || 0; i.fire = !!m.fire; if (m.dash) i.dash = true;
-    } else if (m.t === 'pick' && g) SB.game.pick(1, String(m.id));
+    } else if (m.t === 'pick' && g) SB.game.pick(1, String(m.id), Number(m.slot));
+    else if (m.t === 'cast' && g?.players[1]) SB.abil.use(g.players[1], Number(m.slot));
+    else if (m.t === 'spend' && g?.players[1]) SB.abil.spend(g.players[1], String(m.what), String(m.id));
   } else {
     if (m.t === 'refuse') status({ text: m.why });
     else if (m.t === 'lobby') status({ text: `Linked with ${SB.online.cleanName(m.host?.name)}. Waiting for them to start…` });
     else if (m.t === 'start' && D.arenas[m.arena]) SB.game.start(m.arena, m.roster.map(cleanCard), 'guest', 1);
     else if (m.t === 'snap' && g?.net === 'guest') apply(g, m);
-    else if (m.t === 'choices' && g) { g.choices = m.choices; SB.ui.showUpgrades(m.choices[1].options); }
+    else if (m.t === 'choices' && g) { g.choices = m.choices; SB.ui.showUpgrades(m.choices[1].options, m.choices[1].kind); }
     else if (m.t === 'end' && g && !g.over) { g.over = true; const s = m.summary; SB.save.bump('kills', s.kills); SB.save.bump('waves', s.cleared); SB.save.bump('scrap', s.scrap); SB.save.best('bestWave', s.cleared); for (const b of m.bossList || []) if (D.bosses[b]) SB.save.bump('kill_' + b); SB.game.bank(s); SB.ui.showResults(s); }
   }
 }
@@ -113,26 +115,28 @@ Co.onEnd = s => {
   const bosses = Object.entries(D.arenas[s.arena].bosses).filter(([w]) => +w <= s.cleared).map(([, b]) => b);
   send({ t: 'end', summary: { ...s }, bossList: bosses });
 };
-Co.pick = id => send({ t: 'pick', id });
+Co.pick = (id, slot) => send({ t: 'pick', id, slot });
+Co.cast = slot => send({ t: 'cast', slot });
+Co.spend = (what, id) => send({ t: 'spend', what, id });
 Co.dash = () => { input.dash = true; };
 
 const R = Math.round, R2 = v => Math.round(v * 100) / 100;
 function snapshot(g) {
   return {
-    t: 'snap', time: R2(g.time), wave: g.wave, level: g.level, xp: R(g.xp), xpNeed: g.xpNeed, scrap: R(g.runScrap), kills: g.kills, banner: g.banner, choosing: !!g.choices,
-    players: g.players.map(p => ({ x: R(p.x), y: R(p.y), aim: R2(p.aim), move: p.move, hp: R(p.hp), maxHp: R(p.maxHp), shield: R(p.shield), maxShield: p.maxShield, dashCd: R2(p.dashCd), dashCdMax: R2(p.dashCdMax), down: p.down, inv: R2(p.inv), flash: R2(p.flash), recoil: R2(p.recoil), swing: R2(p.swing), bladeA: R2(p.bladeA), mods: p.mods, upgrades: p.upgrades, drones: p.drones.map(d => ({ x: R(d.x), y: R(d.y) })) })),
-    enemies: g.enemies.map(e => [e.id, e.type, R(e.x), R(e.y), R(e.hp), R(e.maxHp), R2(e.face), R2(e.spawn), R2(e.flash), R2(e.wind), R2(e.fuse), R2(e.lunge), e.phase]),
+    t: 'snap', time: R2(g.time), wave: g.wave, level: g.level, xp: R(g.xp), xpNeed: g.xpNeed, scrap: R(g.runScrap), kills: g.kills, banner: g.banner, choosing: !!g.choices, choiceKind: g.choiceKind, survive: R2(g.survive),
+    players: g.players.map(p => ({ x: R(p.x), y: R(p.y), aim: R2(p.aim), move: p.move, hp: R(p.hp), maxHp: R(p.maxHp), shield: R(p.shield), maxShield: p.maxShield, dashCd: R2(p.dashCd), dashCdMax: R2(p.dashCdMax), down: p.down, inv: R2(p.inv), flash: R2(p.flash), recoil: R2(p.recoil), swing: R2(p.swing), bladeA: R2(p.bladeA), mods: p.mods, upgrades: p.upgrades, abil: p.abil, slots: p.slots, tp: p.tp, rewards: p.rewards, weapon: p.weapon, ocT: R2(p.ocT), domeT: R2(p.domeT), orbA: R2(p.orbA), bladeR: R(p.bladeR || 82), cdMul: p.cdMul, stats: p.stats, drones: p.drones.map(d => ({ x: R(d.x), y: R(d.y) })) })),
+    enemies: g.enemies.map(e => [e.id, e.type, R(e.x), R(e.y), R(e.hp), R(e.maxHp), R2(e.face), R2(e.spawn), R2(e.flash), R2(e.wind), R2(e.fuse), R2(e.lunge), e.phase, e.affix || 0, e.stun > 0 ? 1 : 0]),
     shots: g.shots.map(s => [R(s.x), R(s.y), R(s.vx), R(s.vy), R2(s.a), s.fx, s.ally ? 1 : 0]),
     bullets: g.bullets.map(b => [R(b.x), R(b.y), R(b.vx), R(b.vy), b.r, b.color]),
     zones: g.zones.map(z => { const { owner, hit, ...rest } = z; return rest; }),
-    turrets: g.turrets.map(t => ({ x: R(t.x), y: R(t.y), a: R2(t.a) })),
+    turrets: g.turrets.map(t => ({ x: R(t.x), y: R(t.y), a: R2(t.a), big: t.big })),
     pickups: g.pickups.map(p => [p.type, R(p.x), R(p.y)]),
     fx: g.fxOut.splice(0)
   };
 }
 function apply(g, m) {
   for (const k of ['time', 'wave', 'level', 'xp', 'xpNeed', 'kills', 'banner']) g[k] = m[k];
-  g.runScrap = m.scrap;
+  g.runScrap = m.scrap; g.survive = m.survive; g.choiceKind = m.choiceKind;
   if (!m.choosing && g.choices) { g.choices = null; SB.ui.hideUpgrades(); }
   m.players.forEach((s, i) => {
     const p = g.players[i]; if (!p) return;
@@ -141,9 +145,10 @@ function apply(g, m) {
     if (Math.abs(p.x - x) > 200 || Math.abs(p.y - y) > 200) { p.x = x; p.y = y; }
   });
   const old = new Map(g.enemies.map(e => [e.id, e]));
-  g.enemies = m.enemies.map(([id, type, x, y, hp, maxHp, face, spawn, flash, wind, fuse, lunge, phase]) => {
+  g.enemies = m.enemies.map(([id, type, x, y, hp, maxHp, face, spawn, flash, wind, fuse, lunge, phase, affix, stun]) => {
     const e = old.get(id) || { id, type, x, y, boss: !!D.bosses[type], r: (D.bosses[type] || D.enemies[type]).r };
-    return Object.assign(e, { tx: x, ty: y, hp, maxHp, face, spawn, flash, wind, fuse, lunge, phase });
+    if (affix && !e.elite) { e.elite = true; e.affix = affix; e.r = Math.round(e.r * 1.25); }
+    return Object.assign(e, { tx: x, ty: y, hp, maxHp, face, spawn, flash, wind, fuse, lunge, phase, stun });
   });
   g.shots = m.shots.map(([x, y, vx, vy, a, fx, ally]) => ({ x, y, vx, vy, a, fx, ally }));
   g.bullets = m.bullets.map(([x, y, vx, vy, r, color]) => ({ x, y, vx, vy, r, color }));

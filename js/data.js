@@ -76,7 +76,6 @@ D.upgrades = [
   up('pierce', 'Piercing Core', 'Offensive', 'rare', 4, '➤', 'Shots pass through 1 more enemy.', mod('pierce')),
   up('multi', 'Split Barrel', 'Offensive', 'epic', 3, '⫸', 'Fire 1 extra projectile. Each shot deals 12% less.', p => { p.mods.multi = (p.mods.multi || 0) + 1; p.damage *= .88; }),
   up('ricochet', 'Ricochet Coil', 'Offensive', 'rare', 3, '⤨', 'Shots bounce to another enemy after a hit.', mod('ricochet')),
-  up('blade', 'Orbital Saw', 'Offensive', 'epic', 4, '✹', 'A spinning saw blade circles you, shredding what it touches.', mod('blades')),
   up('velocity', 'Rail Accelerator', 'Offensive', 'common', 3, '↟', '+22% projectile speed, +8% damage and more knockback.', p => { p.shotSpeed *= 1.22; p.damage *= 1.08; p.knock *= 1.25; }),
   up('armor', 'Reinforced Armor', 'Defensive', 'common', 5, '⬢', 'Take 9% less damage.', p => { p.armor = 1 - (1 - p.armor) * .91; }),
   up('plating', 'Extra Plating', 'Defensive', 'common', 6, '▣', '+25 maximum health and repair 25.', p => { p.maxHp += 25; p.hp = Math.min(p.maxHp, p.hp + 25); }),
@@ -88,10 +87,8 @@ D.upgrades = [
   up('dashcd', 'Emergency Dash', 'Movement', 'common', 4, '↺', 'Dash recharges 18% faster.', p => { p.dashCdMax *= .82; }),
   up('phase', 'Phase Shift', 'Movement', 'rare', 2, '◌', 'Stay invulnerable for longer after dashing.', mod('phase')),
   up('afterburn', 'Afterburner', 'Movement', 'rare', 3, '♨', 'Dashing leaves a burning trail.', mod('afterburn')),
-  up('dronec', 'Drone Companion', 'Special', 'epic', 3, '✥', 'A drone follows you and shoots nearby enemies.', mod('drones')),
   up('magnet', 'Scrap Magnet', 'Special', 'common', 4, '∩', '+55% pickup range and +8% scrap value.', p => { p.pickup *= 1.55; p.scrapMult += .08; }),
   up('chain', 'Chain Reaction', 'Special', 'epic', 3, '☢', 'Defeated enemies have a 20% chance per stack to explode.', mod('chain')),
-  up('turret', 'Auto Turret', 'Special', 'rare', 3, '⌖', 'Every 14 seconds, deploy a turret that lasts 8 seconds.', mod('turret')),
   up('arc', 'Arc Capacitor', 'Special', 'legendary', 2, 'ϟ', 'Every 4th attack releases lightning that jumps between enemies.', mod('arc')),
   up('reactor', 'Core Meltdown', 'Offensive', 'legendary', 1, '☀', '+40% damage and +25% attack speed.', p => { p.damage *= 1.4; p.rate *= 1.25; }),
   up('second', 'Second Boot', 'Defensive', 'legendary', 1, '⏻', 'Once per run, reboot with half health instead of being destroyed.', mod('revive'))

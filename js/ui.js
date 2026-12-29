@@ -5,7 +5,7 @@ const U = SB.util, D = SB.data, h = U.el;
 const UI = SB.ui = {};
 const $ = id => document.getElementById(id);
 const save = () => SB.save.data;
-let screen = 'menu', previews = [], hudCache = {}, upgradeButtons = [], settingsReturn = null, coopStatus = null;
+let screen = 'menu', previews = [], hudCache = {}, settingsReturn = null, coopStatus = null;
 
 /* ---------- shared pieces ---------- */
 const btn = (label, onclick, cls = '', attrs = {}) => h('button', { class: 'btn ' + cls, type: 'button', onclick, ...attrs }, label);
@@ -92,7 +92,7 @@ const Screens = {
         robotPreview(d.robot, d.equipped, 90),
         h('div', { class: 'grow' }, h('b', {}, D.robots[d.robot].name), h('p', { class: 'muted' }, D.robots[d.robot].ability + ': ' + D.robots[d.robot].abilityText)),
         btn('Change robot', () => UI.show('garage')), btn('Online co-op', () => UI.show('coop')), btn('START RUN', startSolo, 'primary big')),
-      h('p', { class: 'muted keys' }, 'WASD move · Mouse aim · Hold left-click to attack · Space dash · Esc pause · 1 2 3 pick upgrades'));
+      h('p', { class: 'muted keys' }, 'WASD move · Mouse aim · Hold left-click to attack · Space dash · Q E R F abilities · Tab upgrades · Esc pause'));
   },
 
   coop() {
@@ -120,7 +120,7 @@ const Screens = {
           open ? btn(d.robot === id ? 'Active' : 'Select', () => { d.robot = id; SB.save.write(); UI.show('garage'); }, d.robot === id ? 'primary' : '') :
             h('p', { class: 'lockline' }, `Locked: ${R.unlock.text} (${Math.min(SB.save.stat(R.unlock.stat), R.unlock.n)}/${R.unlock.n})`));
       })),
-      h('h2', {}, 'Upgrade preview'), h('p', { class: 'muted' }, `${D.upgrades.length} upgrades can appear when you level up.`), codex());
+      h('h2', {}, 'Upgrade preview'), h('p', { class: 'muted' }, `${Object.keys(D.abilities).length} abilities and ${D.upgrades.length} upgrades can appear when you level up.`), codex());
   },
 
   wardrobe(cat = 'skin') {
@@ -227,7 +227,8 @@ const BESTIARY = {
   bomber: 'Stops near you and marks a blast circle. Get out before it fills.', bruiser: 'Armored and slow. Its slam is marked on the floor.', sentinel: 'Elite. Rotates between a spread shot, a bullet ring and targeted strikes.',
   titan: 'Slams, shockwaves and marked charges. Dash through the rings.', warden: 'Three phases of volleys, spirals, mortars and pulses.'
 };
-const codex = () => h('div', { class: 'grid codex' }, D.upgrades.map(u => h('article', { class: 'card up', style: `--r:${D.rarity[u.rarity].color}` },
+const codex = () => h('div', { class: 'grid codex' }, Object.values(D.abilities).map(a => h('article', { class: 'card up', style: `--r:${a.color}` },
+  h('span', { class: 'icon' }, icon(a.id)), h('b', {}, a.name), h('small', {}, `${a.type === 'active' ? 'Active' : 'Passive'} ability · evolves into ${a.evo[0]}`), h('p', {}, a.desc))), D.upgrades.map(u => h('article', { class: 'card up', style: `--r:${D.rarity[u.rarity].color}` },
   h('span', { class: 'icon' }, icon(u.id)), h('b', {}, u.name), h('small', {}, `${D.rarity[u.rarity].name} · ${u.cat} · max ${u.max}`), h('p', {}, u.desc))));
 
 function settingsPanel() {
@@ -251,10 +252,10 @@ function settingsPanel() {
       try { document.fullscreenElement ? await document.exitFullscreen() : await document.documentElement.requestFullscreen(); b.textContent = document.fullscreenElement ? 'Exit fullscreen' : 'Enter fullscreen'; }
       catch { SB.toast('This window does not allow fullscreen. Try your browser\'s F11 key.'); }
     })),
-    h('div', { class: 'keylist' }, [['W A S D / arrows', 'Move'], ['Mouse', 'Aim'], ['Left click (hold)', 'Attack'], ['Space', 'Dash'], ['Esc or P', 'Pause'], ['1 2 3', 'Choose upgrade']].map(([k, v]) => h('div', {}, h('kbd', {}, k), h('span', {}, v)))));
+    h('div', { class: 'keylist' }, [['W A S D / arrows', 'Move'], ['Mouse', 'Aim'], ['Left click (hold)', 'Attack'], ['Space', 'Dash'], ['Q E R F C', 'Active abilities'], ['Tab or B', 'Upgrade panel'], ['Esc or P', 'Pause'], ['1 2 3', 'Choose upgrade']].map(([k, v]) => h('div', {}, h('kbd', {}, k), h('span', {}, v)))));
 }
 
-const updates = () => modal('Update 1.2', h('ul', {}, ['4 new robot classes: Phantom, Lancer, Tesla and Inferno', 'Every robot redrawn', 'New bright skins, heads, armor, trails and effects', 'New interface, icons and fonts', 'Shaded machines, live floor lighting, bloom and lens flares', 'Gentler first waves and first boss', `${Object.keys(D.robots).length} robots`, '3 arenas, 6 enemy types, 2 bosses', `${D.upgrades.length} upgrades and ${D.cosmetics.length} cosmetics`, 'Daily quests, milestones and achievements', 'Leaderboard with run posting', 'Two-player online co-op (website version)', 'Coming later: new arenas, weapons and game modes'].map(x => h('li', {}, x))), [{ label: 'Close' }]);
+const updates = () => modal('Update 1.3', h('ul', {}, ['Ability slots, active abilities on Q E R F and an upgrade panel', 'Evolutions and synergies', 'Boss salvage: weapons and modules', 'Elite machines, new wave types and survival challenges', 'Detailed run statistics', '4 new robot classes: Phantom, Lancer, Tesla and Inferno', 'Every robot redrawn', 'New bright skins, heads, armor, trails and effects', 'New interface, icons and fonts', 'Shaded machines, live floor lighting, bloom and lens flares', 'Gentler first waves and first boss', `${Object.keys(D.robots).length} robots`, '3 arenas, 6 enemy types, 2 bosses', `${D.upgrades.length} upgrades and ${D.cosmetics.length} cosmetics`, 'Daily quests, milestones and achievements', 'Leaderboard with run posting', 'Two-player online co-op (website version)', 'Coming later: new arenas, weapons and game modes'].map(x => h('li', {}, x))), [{ label: 'Close' }]);
 const credits = () => modal('Credits', h('div', {}, h('p', {}, 'SCRAPBOUND: an original browser game.'), h('p', { class: 'muted' }, 'Fonts: Chakra Petch and Share Tech Mono (SIL Open Font Licence). '), h('p', { class: 'muted' }, 'All artwork is drawn in code and all sound and music are synthesised in your browser. Co-op networking uses the open-source PeerJS library (MIT licence).')), [{ label: 'Close' }]);
 
 UI.show = (name, arg) => {
@@ -280,7 +281,7 @@ function startSolo() {
   SB.game.start(d.arena, [{ kind: d.robot, look: { ...d.equipped }, name: d.name || 'Unit' }]);
 }
 
-function clearOverlays() { const tip = $('tip'); if (tip) tip.hidden = true; for (const e of document.querySelectorAll('.overlay')) e.remove(); upgradeButtons = []; }
+function clearOverlays() { const tip = $('tip'); if (tip) tip.hidden = true; for (const e of document.querySelectorAll('.overlay')) e.remove(); }
 UI.enterGame = () => {
   clearOverlays(); previews = []; hudCache = {};
   $('screen').hidden = true; $('screen').replaceChildren(); $('hud').hidden = false;
@@ -307,40 +308,19 @@ UI.hud = () => {
   set('sh', Math.round(p.shield) + ':' + p.maxShield, () => { H.shield.el.hidden = !p.maxShield; H.shield.fill.style.width = (p.maxShield ? p.shield / p.maxShield * 100 : 0) + '%'; });
   set('xp', Math.floor(g.xp / g.xpNeed * 100), v => H.xp.fill.style.width = v + '%');
   set('lv', g.level, v => H.level.textContent = v);
-  set('wave', g.wave, v => H.wave.textContent = v ? `WAVE ${v} / ${D.arenas[g.arena].waves}` : 'STAND BY');
+  set('wave', g.survive > 0 ? 's' + Math.ceil(g.survive) : g.wave, v => H.wave.textContent = typeof v === 'string' ? `SURVIVE ${v.slice(1)}s` : v ? `WAVE ${v} / ${D.arenas[g.arena].waves}` : 'STAND BY');
   set('time', U.fmtTime(g.time), v => H.time.textContent = v);
   set('scrap', Math.floor(g.runScrap), v => H.scrap.textContent = v);
   set('kills', g.kills, v => H.kills.textContent = v + ' destroyed');
   set('dash', p.dashCd > 0 ? Math.ceil(p.dashCd / p.dashCdMax * 50) : 0, v => { H.dash.firstChild.style.height = v * 2 + '%'; H.dash.classList.toggle('ready', !v); });
-  set('abil', JSON.stringify(p.upgrades), () => H.abil.replaceChildren(
+  set('abil', JSON.stringify([p.upgrades, p.rewards, p.weapon]), () => H.abil.replaceChildren(
     h('span', { class: 'chip innate', 'data-tip': D.robots[p.kind].abilityText }, D.robots[p.kind].ability),
+    ...[...(p.weapon ? [D.weapons[p.weapon]] : []), ...p.rewards.map(id => D.rewards[id])].map(r => h('span', { class: 'chip', style: `--r:${r.color}`, 'data-tip': `${r.name}: ${r.desc}` }, icon(r.icon))),
     ...Object.entries(p.upgrades).map(([id, n]) => { const u = D.upgradeById[id]; return h('span', { class: 'chip', style: `--r:${D.rarity[u.rarity].color}`, 'data-tip': `${u.name}: ${u.desc}` }, icon(id), n > 1 ? h('sub', {}, String(n)) : null); })));
   const boss = g.enemies.find(e => e.boss);
   set('boss', boss ? boss.type + Math.ceil(boss.hp) : '', () => { H.bossWrap.hidden = !boss; if (boss) { H.bossName.textContent = D.bosses[boss.type].name; H.boss.fill.style.width = U.clamp(boss.hp / boss.maxHp * 100, 0, 100) + '%'; H.boss.label.textContent = boss.type === 'warden' ? 'Phase ' + boss.phase : ''; } });
   set('banner', g.banner ? g.banner.title + g.banner.sub : '', () => { H.banner.classList.toggle('show', !!g.banner); if (g.banner) { H.banner.children[0].textContent = g.banner.title; H.banner.children[1].textContent = g.banner.sub; } });
 };
-
-UI.showUpgrades = options => {
-  document.querySelector('.overlay.levelup')?.remove();
-  const g = SB.game.state, p = SB.game.me();
-  const note = h('p', { class: 'muted', 'aria-live': 'polite' }, g.net ? 'Your partner is choosing too.' : 'Click a card or press 1, 2 or 3.');
-  const openedAt = performance.now();
-  upgradeButtons = options.map((id, i) => {
-    const u = D.upgradeById[id] || { id: '_heal', name: 'Field Repair', desc: 'Restore all health.', rarity: 'common', icon: '✚', cat: 'Defensive', max: 1 };
-    const el = h('button', { type: 'button', class: 'upcard ' + u.rarity, style: `--r:${D.rarity[u.rarity].color};--i:${i}`, onclick: () => {
-      if (performance.now() - openedAt < 350) return; // a held fire button must not pick a card
-      if (g.net === 'guest') SB.coop.pick(id); else if (!SB.game.pick(g.meIndex, id)) return;
-      SB.audio.play('ui');
-      for (const b of upgradeButtons) b.disabled = true; el.classList.add('picked'); note.textContent = 'Waiting for your partner…';
-    } },
-      h('span', { class: 'key' }, String(i + 1)), h('small', { class: 'rar' }, D.rarity[u.rarity].name), h('span', { class: 'icon' }, icon(u.id)), h('b', {}, u.name), h('p', {}, u.desc),
-      h('small', {}, `${u.cat} · ${(p.upgrades[id] || 0)}/${u.max} owned`));
-    return el;
-  });
-  $('app').append(h('div', { class: 'overlay levelup' }, h('h2', {}, 'SYSTEM UPGRADE'), note, h('div', { class: 'cards' }, upgradeButtons)));
-};
-UI.hideUpgrades = () => { document.querySelector('.overlay.levelup')?.remove(); upgradeButtons = []; };
-UI.pickKey = i => { if (!document.querySelector('.modal, .overlay.pause, .overlay.admin')) upgradeButtons[i]?.click(); };
 
 UI.togglePause = () => {
   const g = SB.game.state; if (!g || g.over) return;
@@ -376,7 +356,8 @@ UI.showResults = s => {
   const stat = (l, v) => h('div', {}, h('span', {}, l), h('b', {}, v));
   $('app').append(h('div', { class: 'overlay results' }, h('div', { class: 'panel dialog wide' },
     h('h2', { class: s.won ? 'won' : 'lost' }, s.won ? 'ARENA CLEARED' : 'UNIT DESTROYED'),
-    h('div', { class: 'statlist' }, stat('Waves cleared', String(s.cleared)), stat('Reached wave', String(s.wave)), stat('Enemies defeated', U.fmt(s.kills)), stat('Scrap collected', U.fmt(s.scrap)), stat('Time survived', U.fmtTime(s.time)), stat('Level', String(s.level)), stat('Score', U.fmt(s.score))),
+    h('div', { class: 'statlist' }, stat('Score', U.fmt(s.score)), stat('Waves cleared', String(s.cleared)), stat('Time survived', U.fmtTime(s.time)), stat('Level', String(s.level))),
+    UI.runBreakdown(s),
     h('div', { class: 'rewards' }, h('b', {}, 'Rewards'), money('scrap', s.rewards.scrap), money('core', s.rewards.cores), h('span', {}, '+' + s.rewards.xp + ' XP')),
     s.cheated ? h('p', { class: 'warn' }, 'Cheats were used, so this run cannot be posted.') : h('div', { class: 'postrow' }, nameIn, postBtn), status,
     h('div', { class: 'row end' },

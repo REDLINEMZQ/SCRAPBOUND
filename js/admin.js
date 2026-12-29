@@ -94,6 +94,14 @@ function panel(body) {
       btn('Destroy all enemies', cheat((g, p) => { g.queue = []; for (const e of [...g.enemies]) if (!e.dead) SB.enemies.kill(e, p); g.bullets = []; }, 'Arena cleared'))),
     group('Waves', waveIn, btn('Jump to wave', cheat(g => jumpTo(g, +waveIn.value)))),
     group('Spawn', ...[...Object.keys(D.enemies), ...Object.keys(D.bosses)].map(t => btn((D.enemies[t] || D.bosses[t]).name.replace('THE ', ''), spawn(t)))),
+    group('Give ability (replaces the last when full)', ...Object.values(D.abilities).map(a => btn([SB.icon(a.id), a.name], cheat((g, p) => {
+      if (SB.abil.get(p, a.id)) { if (!SB.abil.levelUp(p, a.id)) { const got = SB.abil.get(p, a.id); if (!got.evo) { got.evo = true; SB.toast(a.evo[0]); } } else SB.toast(a.name + ' level up'); }
+      else { if (!SB.abil.add(p, a.id)) SB.abil.replace(p, p.abil.length - 1, a.id); SB.toast('Equipped ' + a.name); }
+    })))),
+    group('Boss and elites',
+      btn('+5 tech points', cheat((g, p) => { p.tp += 5; }, '+5 tech points')),
+      btn('Boss salvage', cheat(g => { g.loot++; }, 'Close the panel to choose.')),
+      btn('Spawn elite', cheat((g, p) => { const e = SB.enemies.spawn('scrapper', U.clamp(p.x + 260, 100, g.W - 100), p.y, g.hpMult, g.dmgMult); SB.waves.makeElite(e); if (g.phase === 'break') { g.phase = 'fight'; if (!g.wave) g.wave = 1; } }, 'Elite spawned'))),
     group('Give upgrade', ...D.upgrades.map(u => btn([SB.icon(u.id), u.name], cheat((g, p) => {
       if ((p.upgrades[u.id] || 0) >= u.max) return SB.toast(u.name + ' is maxed');
       p.upgrades[u.id] = (p.upgrades[u.id] || 0) + 1; u.apply(p); SB.toast(u.name + ' x' + p.upgrades[u.id]);

@@ -22,7 +22,7 @@ function newState(arena, net) {
   return {
     arena, net, W, H, players: [], meIndex: 0, enemies: [], shots: [], bullets: [], zones: [], turrets: [], pickups: [], parts: [], texts: [], rings: [], arcs: [], delayed: [], queue: [], fxOut: [],
     grid: makeGrid(), nextId: 0, time: 0, wave: 0, phase: 'break', breakT: 2.5, spawnT: 0, hpMult: 1, dmgMult: 1,
-    level: 1, xp: 0, xpNeed: 14, pending: 0, choices: null, runScrap: 0, kills: 0, bossKills: 0, coreReward: 0, cleared: 0,
+    level: 1, xp: 0, xpNeed: 14, pending: 0, loot: 0, waveKind: 'normal', elitesLeft: 0, survive: 0, choices: null, runScrap: 0, kills: 0, bossKills: 0, coreReward: 0, cleared: 0,
     paused: false, over: false, shake: 0, hurtFlash: 0, banner: null, hazardT: 7, vacuum: false, cam: { x: W / 2, y: H / 2 }, bossIntro: 0, endT: 0
   };
 }
@@ -56,12 +56,7 @@ function composeWave(g, w) {
   // introduce each new machine the first time it can appear
   const fresh = pool.find(([, d]) => d.from === tier);
   if (fresh) q.push(fresh[0]);
-  while (budget > 0) {
-    const [type, def] = U.pick(pool);
-    if (def.cost > budget + 1) continue;
-    if (type === 'sentinel' && q.filter(t => t === 'sentinel').length >= 2) continue;
-    q.push(type); budget -= def.cost;
-  }
+  q.push(...SB.waves.compose(g, w, budget, pool));
   return q.sort(() => Math.random() - .5);
 }
 
@@ -77,18 +72,23 @@ function startWave(g) {
   const A = D.arenas[g.arena], w = ++g.wave, boss = A.bosses[w];
   g.phase = 'fight'; g.vacuum = false;
   g.hpMult = (1 + (w - 1) * .11) * A.mult * ease('hp', w); g.dmgMult = (1 + (w - 1) * .04) * Math.sqrt(A.mult) * ease('dmg', w);
+  g.waveKind = boss ? 'normal' : SB.waves.kind(w);
+  const kind = SB.waves.TYPES[g.waveKind];
   g.queue = composeWave(g, w); g.spawnT = .2;
+  g.elitesLeft = boss ? 0 : w < 8 ? Math.min(1, kind.elites || 0) : kind.elites || 0;
+  g.survive = kind.time || 0; g.pool = [...new Set(g.queue)];
   if (boss) {
     const def = D.bosses[boss], tierMul = w >= 20 ? 3 : w >= 15 ? 2.3 : w >= 10 ? 1.15 : .52;
     SB.enemies.spawn(boss, W / 2, Math.max(260, g.players[0].y > H / 2 ? H * .25 : H * .75), tierMul * A.mult * (g.players.length > 1 ? 1.6 : 1), g.dmgMult);
     g.bossIntro = 2.2; Game.banner(def.name, def.sub, 3); E().snd('boss'); E().fx('shake', 0, 0, '', 10);
   } else {
-    Game.banner('WAVE ' + w, w === A.waves ? 'Final wave' : g.queue.includes('sentinel') ? 'Elite signal detected' : '', 1.6); E().snd('wave');
+    Game.banner(kind.name || 'WAVE ' + w, kind.sub || (w === A.waves ? 'Final wave' : g.queue.includes('sentinel') ? 'Elite signal detected' : ''), kind.name ? 2.4 : 1.6); E().snd('wave');
   }
 }
 
 function clearWave(g) {
   g.cleared = g.wave; g.vacuum = true;
+  for (const p of g.players) p.tp += (g.wave % 2 === 0 ? 1 : 0) + (D.arenas[g.arena].bosses[g.wave] ? 2 : 0);
   SB.save.bump('waves'); SB.save.best('bestWave', g.wave); SB.save.write();
   for (const p of g.players) if (p.down) { p.down = false; p.hp = p.maxHp * .4; p.inv = 2; p.x = g.players.find(q => q !== p && !q.down)?.x ?? p.x; E().fx('text', p.x, p.y - 30, '#7dff9a', 2, 'REBOOTED'); }
   const A = D.arenas[g.arena];
@@ -109,33 +109,29 @@ Game.addScrap = n => {
   const gained = Math.floor(g.runScrap) - before; if (gained) SB.save.bump('scrap', gained);
 };
 
-function rollChoices(p, level) {
-  const eligible = D.upgrades.filter(u => (p.upgrades[u.id] || 0) < u.max), out = [];
-  while (out.length < 3 && out.length < eligible.length) {
-    const entries = Object.entries(D.rarity).map(([k, r]) => [k, r.w * (k === 'common' ? 1 : 1 + level * .03)]);
-    let roll = Math.random() * entries.reduce((a, e) => a + e[1], 0), rar = 'common';
-    for (const [k, w] of entries) { if ((roll -= w) <= 0) { rar = k; break; } }
-    let pool = eligible.filter(u => u.rarity === rar && !out.includes(u.id));
-    if (!pool.length) pool = eligible.filter(u => !out.includes(u.id));
-    out.push(U.pick(pool).id);
-  }
-  return out.length ? out : ['_heal'];
-}
-function openLevelUp(g) {
-  g.choices = g.players.map(p => ({ options: rollChoices(p, g.level), picked: false }));
+// Level-ups and boss salvage share one pause-and-choose flow.
+function openChoices(g, kind) {
+  g.choiceKind = kind;
+  g.choices = g.players.map(p => ({ kind, options: kind === 'boss' ? SB.abil.rollBoss(p) : SB.abil.rollLevel(p, g.level), picked: false }));
   E().snd('level');
-  SB.ui.showUpgrades(g.choices[g.meIndex].options);
+  SB.ui.showUpgrades(g.choices[g.meIndex].options, kind);
   SB.coop?.onLevelUp(g.choices);
 }
-// Host (or solo) applies a pick. Returns true when accepted.
-Game.pick = (index, id) => {
+Game.finishChoices = () => {
+  const g = Game.state;
+  if (!g.choices || !g.choices.every(x => x.picked)) return;
+  g.choices = null;
+  if (g.choiceKind === 'boss') g.loot--; else g.pending--;
+  SB.ui.hideUpgrades();
+};
+// Host (or solo) applies a pick. slot says which ability to replace. Returns true when accepted.
+Game.pick = (index, id, slot) => {
   const g = Game.state, c = g.choices?.[index];
   if (!c || c.picked || !c.options.includes(id)) return false;
   const p = g.players[index];
-  if (id === '_heal') p.hp = p.maxHp;
-  else { p.upgrades[id] = (p.upgrades[id] || 0) + 1; D.upgradeById[id].apply(p); }
+  if (!SB.abil.apply(p, id, slot)) return false;
   c.picked = true; p.inv = Math.max(p.inv, 1);
-  if (g.choices.every(x => x.picked)) { g.choices = null; g.pending--; SB.ui.hideUpgrades(); }
+  Game.finishChoices();
   return true;
 };
 
@@ -175,16 +171,23 @@ Game.step = dt => {
   readInput(g);
   if (g.paused && !g.net) return;
   if (g.choices) return;
-  if (g.pending > 0 && g.phase !== 'won') { openLevelUp(g); return; }
+  if (g.loot > 0 && g.phase !== 'won') { openChoices(g, 'boss'); return; }
+  if (g.pending > 0 && g.phase !== 'won') { openChoices(g, 'level'); return; }
   g.time += dt;
   SB.admin?.apply(g);
   if (g.phase === 'break') { if ((g.breakT -= dt) <= 0) startWave(g); }
   else if (g.phase === 'won') { if ((g.endT -= dt) <= 0) return Game.end(true); }
   if (g.bossIntro > 0) g.bossIntro -= dt;
-  if (g.queue.length && (g.spawnT -= dt) <= 0 && g.enemies.length < Math.min(48, g.wave <= 4 ? 5 + g.wave * 2 : 14 + g.wave * 2)) {
-    const [x, y] = spawnPoint(g), group = Math.min(g.queue.length, 1 + Math.floor(g.wave / 4));
-    for (let i = 0; i < group; i++) SB.enemies.spawn(g.queue.pop(), x + U.rand(-60, 60), y + U.rand(-60, 60), g.hpMult, g.dmgMult);
+  if (g.queue.length && (g.spawnT -= dt) <= 0 && g.enemies.length < Math.min(48, g.survive > 0 ? 7 + g.wave : g.wave <= 4 ? 5 + g.wave * 2 : 14 + g.wave * 2)) {
+    const [x, y] = SB.waves.spawnPoint(g, spawnPoint), group = Math.min(g.queue.length, 1 + Math.floor(g.wave / 4));
+    for (let i = 0; i < group; i++) SB.waves.maybeElite(g, SB.enemies.spawn(g.queue.pop(), U.clamp(x + U.rand(-60, 60), 90, W - 90), U.clamp(y + U.rand(-60, 60), 90, H - 90), g.hpMult, g.dmgMult));
     g.spawnT = Math.max(.55, 1.5 - g.wave * .05) + (g.wave <= 4 ? .4 : 0);
+  }
+  // survival waves keep the machines coming until the timer runs out
+  if (g.survive > 0 && g.phase === 'fight') {
+    g.survive -= dt;
+    if (g.survive <= 0) { g.survive = 0; g.queue = []; for (const e of g.enemies) if (!e.dead) { e.dead = true; E().fx('spark', e.x, e.y, '#7dff9a', 8); } g.enemies = []; g.bullets = []; Game.banner('SURVIVED', 'The swarm powers down', 2); E().snd('wave'); }
+    else if (g.queue.length < 3 && g.pool.length) g.queue.push(U.pick(g.pool));
   }
   g.grid.build(g.enemies);
   for (const p of g.players) E().updatePlayer(p, dt);
@@ -208,7 +211,7 @@ Game.readInput = () => { readInput(Game.state); return Game.me().input; };
 
 Game.summary = won => {
   const g = Game.state, A = D.arenas[g.arena];
-  const s = { arena: g.arena, won, wave: g.wave, cleared: g.cleared, kills: g.kills, scrap: Math.floor(g.runScrap), time: Math.floor(g.time), level: g.level, bosses: g.bossKills, coop: g.players.length > 1, cheated: !!g.cheated };
+  const s = { arena: g.arena, won, wave: g.wave, cleared: g.cleared, kills: g.kills, scrap: Math.floor(g.runScrap), time: Math.floor(g.time), level: g.level, bosses: g.bossKills, coop: g.players.length > 1, stats: g.players.map(p => ({ ...p.stats, abil: p.abil.map(a => ({ id: a.id, lv: a.lv, evo: a.evo })), rewards: [...p.rewards], weapon: p.weapon })), cheated: !!g.cheated };
   s.score = Math.round((s.kills * 10 + s.cleared * 250 + s.bosses * 1000 + s.level * 50 + (won ? 5000 + Math.max(0, 1500 - s.time) * 3 : 0)) * A.mult);
   s.rewards = { scrap: s.scrap + s.cleared * 8, cores: g.coreReward + Math.floor(s.cleared / 4) + (won ? 25 : 0), xp: s.kills + s.cleared * 20 + s.bosses * 100 };
   return s;
@@ -236,6 +239,13 @@ Game.end = (won, quiet = false) => {
   return s;
 };
 
+// Keyboard and HUD buttons both come through here. A co-op guest asks the host.
+Game.cast = i => {
+  const g = Game.state;
+  if (!g || g.over || g.choices || (g.paused && !g.net)) return;
+  if (g.net === 'guest') SB.coop.cast(i); else SB.abil.use(Game.me(), i);
+};
+
 Game.leave = () => { Game.mode = 'menu'; Game.state = null; keys.clear(); mouse.down = false; SB.audio.music('menu'); };
 
 /* ---------- rendering ---------- */
@@ -259,10 +269,20 @@ function drawZones(g) {
     } else if (z.kind === 'wave') {
       ctx.strokeStyle = z.color; ctx.globalAlpha = U.clamp(1 - z.r / z.max, .2, 1); ctx.lineWidth = 16; ctx.beginPath(); ctx.arc(z.x, z.y, z.r, 0, TAU); ctx.stroke();
       ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.stroke(); ctx.globalAlpha = 1;
-    } else Art().glow(ctx, z.x, z.y, z.r * 1.3, '#ff7a2d', Math.min(.7, z.t));
+    } else if (z.kind === 'well' || z.kind === 'mark') SB.abil.drawZone(ctx, z, g.time);
+    else Art().glow(ctx, z.x, z.y, z.r * 1.3, '#ff7a2d', Math.min(.7, z.t));
   }
 }
 
+// Elite marker: a coloured ring and name, plus the commander's reach.
+function drawElite(e, t) {
+  const f = D.affixes[e.affix]; if (!f) return;
+  if (e.affix === 'commander') { ctx.strokeStyle = f.color + '55'; ctx.lineWidth = 2; ctx.setLineDash([10, 12]); ctx.lineDashOffset = -t * 30; ctx.beginPath(); ctx.arc(e.x, e.y, SB.waves.AURA, 0, TAU); ctx.stroke(); ctx.setLineDash([]); ctx.lineDashOffset = 0; }
+  Art().glow(ctx, e.x, e.y, e.r * 2.6, f.color, .4);
+  ctx.strokeStyle = f.color; ctx.lineWidth = 2.5;
+  for (let i = 0; i < 3; i++) { const a = t * 1.8 + i * TAU / 3; ctx.beginPath(); ctx.arc(e.x, e.y, e.r + 9, a, a + 1.3); ctx.stroke(); }
+  ctx.font = '700 11px "Chakra Petch", system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = f.color; ctx.fillText(f.name.toUpperCase(), e.x, e.y - e.r - 20);
+}
 function drawShot(s) {
   const fx = D.cosmeticById[s.fx] || D.cosmeticById.atk_plasma;
   const col = Art().color(fx.color, (s.x + s.y) / 40);
@@ -337,14 +357,22 @@ function renderGame(t, dt) {
     else if (it.type === 'scrap') { ctx.save(); ctx.translate(it.x, it.y + bob); ctx.rotate(t * 2 + it.y); Art().glow(ctx, 0, 0, 13, '#ffb43d', .6); ctx.strokeStyle = '#ffc861'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, 4.5, 0, TAU); ctx.stroke(); for (let i = 0; i < 4; i++) { ctx.rotate(TAU / 4); ctx.fillStyle = '#ffc861'; ctx.fillRect(5, -1.5, 3, 3); } ctx.restore(); }
     else { Art().glow(ctx, it.x, it.y, 22, '#7dff9a'); ctx.fillStyle = '#e8fff0'; ctx.fillRect(it.x - 7, it.y - 2.5 + bob, 14, 5); ctx.fillRect(it.x - 2.5, it.y - 7 + bob, 5, 14); }
   }
-  for (const tu of g.turrets) { ctx.save(); ctx.translate(tu.x, tu.y); Art().shadow(ctx, 0, 0, 16); ctx.fillStyle = '#2b3242'; ctx.strokeStyle = '#ffb43d'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, 14, 0, TAU); ctx.fill(); ctx.stroke(); ctx.rotate(tu.a); ctx.fillStyle = '#8d9bb0'; ctx.fillRect(4, -4, 22, 8); Art().glow(ctx, 0, 0, 24, '#ffb43d', .6); ctx.restore(); }
-  for (const e of g.enemies) e.boss ? Art().boss(ctx, e, t) : Art().enemy(ctx, e, t);
+  for (const tu of g.turrets) { ctx.save(); ctx.translate(tu.x, tu.y); if (tu.big) ctx.scale(1.35, 1.35); Art().shadow(ctx, 0, 0, 16); ctx.fillStyle = '#2b3242'; ctx.strokeStyle = '#ffb43d'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, 14, 0, TAU); ctx.fill(); ctx.stroke(); ctx.rotate(tu.a); ctx.fillStyle = '#8d9bb0'; ctx.fillRect(4, -4, 22, 8); Art().glow(ctx, 0, 0, 24, '#ffb43d', .6); ctx.restore(); }
+  for (const e of g.enemies) {
+    if (e.elite) drawElite(e, t);
+    if (e.boss) Art().boss(ctx, e, t);
+    else if (e.elite) { ctx.save(); ctx.translate(e.x, e.y); ctx.scale(1.25, 1.25); ctx.translate(-e.x, -e.y); Art().enemy(ctx, e, t); ctx.restore(); }
+    else Art().enemy(ctx, e, t);
+    if (e.stun > 0) Art().glow(ctx, e.x, e.y - e.r, 16, '#9fe8ff', .9);
+  }
   g.players.forEach((p, i) => {
     if (p.down) { ctx.globalAlpha = .35; Art().robot(ctx, p.x, p.y, p.kind, p.look, { t: 0, aim: 1.4 }); ctx.globalAlpha = 1; return; }
     if (g.players.length > 1) { ctx.strokeStyle = i === g.meIndex ? '#4fd8ff' : '#ffb43d'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(p.x, p.y + p.r * .8, p.r * 1.3, p.r * .6, 0, 0, TAU); ctx.stroke(); }
+    SB.abil.drawUnder(ctx, p, t);
     ctx.globalAlpha = p.inv > 0 && !p.flash && Math.sin(t * 40) > 0 ? .6 : 1;
     Art().robot(ctx, p.x, p.y, p.kind, p.look, { t: t + i, aim: p.aim, move: p.move, recoil: p.recoil, flash: p.flash > 0 });
     ctx.globalAlpha = 1;
+    SB.abil.drawOver(ctx, p, t);
     if (p.swing > 0) { ctx.strokeStyle = '#dff7ff'; ctx.lineWidth = 9; ctx.globalAlpha = p.swing / .16; ctx.beginPath(); const off = (1 - p.swing / .16) * 1.6 - .8; ctx.arc(p.x, p.y, p.r + 34, p.aim + off - .7, p.aim + off + .7); ctx.stroke(); ctx.globalAlpha = 1; }
     if (p.shield > 0) { ctx.strokeStyle = '#6fe6ff'; ctx.globalAlpha = .25 + .45 * p.shield / p.maxShield; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p.x, p.y - 4, p.r + 14, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1; }
     if (p.mods.barrier) { ctx.strokeStyle = '#b77bff55'; ctx.setLineDash([6, 12]); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p.x, p.y, 100 + p.mods.barrier * 30, t, t + TAU); ctx.stroke(); ctx.setLineDash([]); }
@@ -352,7 +380,7 @@ function renderGame(t, dt) {
     const bw = 44, by = p.y - p.r - 30; ctx.fillStyle = '#000b'; ctx.fillRect(p.x - bw / 2 - 1, by - 1, bw + 2, 7); ctx.fillStyle = p.hp / p.maxHp > .35 ? '#7dff9a' : '#ff5d6c'; ctx.fillRect(p.x - bw / 2, by, bw * U.clamp(p.hp / p.maxHp, 0, 1), 5);
     if (g.players.length > 1) { ctx.fillStyle = '#e8f4ff'; ctx.font = '600 12px "Chakra Petch", system-ui'; ctx.textAlign = 'center'; ctx.fillText(p.name, p.x, by - 6); }
     for (const d of p.drones) { ctx.save(); ctx.translate(d.x, d.y); Art().glow(ctx, 0, 0, 20, '#7dff9a', .7); ctx.fillStyle = '#2b3242'; ctx.strokeStyle = '#7dff9a'; ctx.lineWidth = 2; ctx.rotate(t * 3); ctx.beginPath(); ctx.rect(-7, -7, 14, 14); ctx.fill(); ctx.stroke(); ctx.restore(); }
-    for (let j = 0; j < (p.mods.blades || 0); j++) { const a = p.bladeA + j * TAU / p.mods.blades; ctx.save(); ctx.translate(p.x + Math.cos(a) * 82, p.y + Math.sin(a) * 82); ctx.rotate(t * 14); Art().glow(ctx, 0, 0, 22, '#cfe8ff', .5); ctx.fillStyle = '#d6dde8'; ctx.beginPath(); for (let q = 0; q < 16; q++) { const r = q % 2 ? 9 : 15, b = q / 16 * TAU; ctx.lineTo(Math.cos(b) * r, Math.sin(b) * r); } ctx.fill(); ctx.fillStyle = '#2b3242'; ctx.beginPath(); ctx.arc(0, 0, 4, 0, TAU); ctx.fill(); ctx.restore(); }
+    for (let j = 0; j < (p.mods.blades || 0); j++) { const a = p.bladeA + j * TAU / p.mods.blades; ctx.save(); ctx.translate(p.x + Math.cos(a) * (p.bladeR || 82), p.y + Math.sin(a) * (p.bladeR || 82)); ctx.rotate(t * 14); Art().glow(ctx, 0, 0, 22, '#cfe8ff', .5); ctx.fillStyle = SB.abil.get(p, 'saw')?.evo ? '#ff6a4d' : '#d6dde8'; ctx.beginPath(); for (let q = 0; q < 16; q++) { const r = q % 2 ? 9 : 15, b = q / 16 * TAU; ctx.lineTo(Math.cos(b) * r, Math.sin(b) * r); } ctx.fill(); ctx.fillStyle = '#2b3242'; ctx.beginPath(); ctx.arc(0, 0, 4, 0, TAU); ctx.fill(); ctx.restore(); }
   });
   for (const sh of g.shots) drawShot(sh);
   for (const b of g.bullets) { Art().glow(ctx, b.x, b.y, b.r * 3.2, b.color); ctx.fillStyle = b.color; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, TAU); ctx.fill(); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(b.x, b.y, b.r * .45, 0, TAU); ctx.fill(); ctx.strokeStyle = '#12060a'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(b.x, b.y, b.r + 1, 0, TAU); ctx.stroke(); }
@@ -482,8 +510,11 @@ Game.init = () => {
     if (Game.mode === 'play') {
       if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
       if (e.code === 'Space' && !e.repeat && Game.state && !Game.state.paused) { const g = Game.state; if (g.net === 'guest') SB.coop.dash(); else Game.me().input.dash = true; }
-      if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat && !SB.admin.close()) SB.ui.togglePause();
+      if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat && !SB.admin.close() && !SB.ui.closeLoadout()) SB.ui.togglePause();
       if (/^Digit[123]$/.test(e.code)) SB.ui.pickKey(+e.code.slice(5) - 1);
+      if (e.code === 'Tab' || e.code === 'KeyB') { e.preventDefault(); if (!e.repeat) SB.ui.toggleLoadout(); }
+      const slot = SB.abil.KEYS.indexOf(e.code);
+      if (slot >= 0 && !e.repeat && !e.ctrlKey && !e.metaKey) { const a = SB.abil.actives(Game.me())[slot]; if (a) Game.cast(Game.me().abil.indexOf(a)); }
     } else if (e.code === 'Escape' && !SB.admin.close()) SB.ui.back();
     if (e.code === 'Backquote' && !e.repeat && !document.querySelector('.modal, .overlay.levelup, .overlay.results')) SB.admin.toggle();
     keys.add(e.code);

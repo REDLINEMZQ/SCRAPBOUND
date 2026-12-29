@@ -19,11 +19,14 @@ En.kill = (e, p) => {
   const g = G(), def = D.bosses[e.type] || D.enemies[e.type];
   e.dead = true; g.kills++;
   SB.save.bump('kills'); SB.save.bump('kill_' + e.type);
-  E().dropPickups(e.x, e.y, def.xp, def.scrap);
+  E().dropPickups(e.x, e.y, def.xp * (e.elite ? 2.5 : 1), def.scrap * (e.elite ? 3 : 1));
+  if (e.elite) { if (p?.stats) p.stats.elites++; if (Math.random() < .25) g.pickups.push({ type: 'hp', value: 18, x: e.x, y: e.y, vx: 0, vy: 0, pull: false, id: ++g.nextId }); E().fx('ring', e.x, e.y, D.affixes[e.affix].color, 110); }
+  if (e.affix === 'volatile') danger(e.x, e.y, 120, .85, 22 * e.dmgMult, '#ff5a3d');
+  if (p) SB.abil.onKill(e, p);
   E().fx('boom', e.x, e.y, (p || g.players[0]).look.boom, e.boss ? 90 : def.elite ? 40 : 14, def.color);
   E().fx('spark', e.x, e.y, def.color, e.boss ? 50 : 6);
   E().snd(e.boss ? 'boom' : 'die');
-  if (e.boss) { E().fx('shake', 0, 0, '', 16); g.bullets = []; g.zones = g.zones.filter(z => z.kind === 'fire'); for (const o of g.enemies) if (!o.dead && o !== e) { o.dead = true; E().fx('spark', o.x, o.y, '#ffa13d', 8); } g.queue = []; g.bossKills++; g.coreReward += e.type === 'warden' ? 8 : 5; }
+  if (e.boss) { E().fx('shake', 0, 0, '', 16); g.bullets = []; g.zones = g.zones.filter(z => z.kind === 'fire'); for (const o of g.enemies) if (!o.dead && o !== e) { o.dead = true; E().fx('spark', o.x, o.y, '#ffa13d', 8); } g.queue = []; g.bossKills++; g.loot++; g.coreReward += e.type === 'warden' ? 8 : 5; }
   else if (Math.random() < .025) g.pickups.push({ type: 'hp', value: 18, x: e.x, y: e.y, vx: 0, vy: 0, pull: false, id: ++g.nextId });
   if (p) {
     if (p.mods.leech && Math.random() < .04 * p.mods.leech) p.hp = Math.min(p.maxHp, p.hp + 6);
@@ -55,7 +58,7 @@ const AI = {
   },
   bomber(e, p, d, a, dt) {
     e.face = a;
-    if (e.fuse > 0) { e.fuse -= dt; if (e.fuse <= 0) { e.hp = 0; e.dead = true; E().fx('spark', e.x, e.y, '#ff4d5e', 30); E().fx('ring', e.x, e.y, '#ff4d5e', 115); E().snd('boom'); E().fx('shake', 0, 0, '', 5); E().dropPickups(e.x, e.y, 3, 1); } return; }
+    if (e.fuse > 0) { e.fuse -= dt; if (e.fuse <= 0) { e.hp = 0; e.dead = true; E().fx('spark', e.x, e.y, '#ff4d5e', 30); E().fx('ring', e.x, e.y, '#ff4d5e', 115); E().snd('boom'); E().fx('shake', 0, 0, '', 5); E().dropPickups(e.x, e.y, 3, 1); if (e.elite) En.kill(e, null); } return; }
     move(e, a, e.speed, dt);
     if (d < 100) { e.fuse = .95; danger(e.x, e.y, 115, .95, D.enemies.bomber.dmg * e.dmgMult); E().snd('warn'); }
   },
@@ -142,7 +145,7 @@ const AI = {
 };
 
 En.update = dt => {
-  const g = G();
+  const g = G(), commanders = g.enemies.filter(e => e.affix === 'commander' && !(e.spawn > 0));
   for (const e of g.enemies) {
     if (e.dead) continue;
     if (e.flash > 0) e.flash -= dt;
@@ -151,9 +154,18 @@ En.update = dt => {
     for (const q of g.players) { const d = U.dist2(e.x, e.y, q.x, q.y); if (!q.down && d < bd) { bd = d; p = q; } }
     if (!p) continue;
     const d = Math.sqrt(bd), a = U.angle(e.x, e.y, p.x, p.y);
-    e.cd -= dt; e.bladeCd -= dt; e.touch -= dt; if (e.lunge > 0) e.lunge -= dt;
-    AI[e.type](e, p, d, a, dt);
-    if (e.wind > 0) e.wind -= dt;
+    const quick = e.affix === 'overcharged' ? 1.6 : 1;
+    e.cd -= dt * quick; e.bladeCd -= dt; e.touch -= dt; if (e.lunge > 0) e.lunge -= dt; if (e.orbCd > 0) e.orbCd -= dt;
+    // repairs only after a short lull, so steady fire always wins
+    if (e.affix === 'regen' && (e.sinceHit = (e.sinceHit || 0) + dt) > 1.5) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * .04 * dt);
+    // a nearby commander makes others faster and hit harder, for this step only
+    const led = !e.boss && e.affix !== 'commander' && commanders.some(c => !c.dead && U.dist2(c.x, c.y, e.x, e.y) < SB.waves.AURA ** 2);
+    e.led = led;
+    const speed = e.speed, dmgMult = e.dmgMult;
+    if (led) { e.speed *= 1.3; e.dmgMult *= 1.3; }
+    if (e.stun > 0) e.stun -= dt;
+    else { AI[e.type](e, p, d, a, dt * (e.type === 'bomber' ? 1 : quick > 1 && e.wind > 0 ? quick : 1)); if (e.wind > 0) e.wind -= dt * (quick > 1 ? quick : 1); }
+    e.speed = speed; e.dmgMult = dmgMult;
     e.x += e.kx * dt; e.y += e.ky * dt; const fr = Math.pow(.002, dt); e.kx *= fr; e.ky *= fr;
     // soft separation using the spatial grid
     if (!e.boss) for (const o of g.grid.near(e.x, e.y)) {
@@ -164,7 +176,7 @@ En.update = dt => {
     e.x = U.clamp(e.x, 60, g.W - 60); e.y = U.clamp(e.y, 60, g.H - 60);
     // contact damage
     if (e.type !== 'bomber' && e.touch <= 0) for (const q of g.players) if (!q.down && U.dist2(e.x, e.y, q.x, q.y) < (e.r + q.r * .8) ** 2) {
-      const base = (D.bosses[e.type] || D.enemies[e.type]).dmg;
+      const base = (D.bosses[e.type] || D.enemies[e.type]).dmg * (e.led ? 1.3 : 1);
       E().hurtPlayer(q, base * e.dmgMult * (e.state === 'rush' ? 1.2 : e.boss ? .7 : 1), e.x, e.y); e.touch = .7;
     }
   }
@@ -174,7 +186,8 @@ En.update = dt => {
 En.updateZones = dt => {
   const g = G(), add = [];
   for (const z of g.zones) {
-    if (z.kind === 'warn' || z.kind === 'lane') {
+    if (z.kind === 'well' || z.kind === 'mark') SB.abil.updateZone(z, dt);
+    else if (z.kind === 'warn' || z.kind === 'lane') {
       z.t -= dt;
       if (z.t <= 0 && z.kind === 'warn') {
         for (const p of g.players) if (U.dist2(z.x, z.y, p.x, p.y) < (z.r + p.r * .5) ** 2) E().hurtPlayer(p, z.dmg, z.x, z.y);

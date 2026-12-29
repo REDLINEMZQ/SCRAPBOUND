@@ -1,6 +1,19 @@
-# SCRAPBOUND 1.2
+# SCRAPBOUND 1.3
 
 No build step and nothing to install. Open `index.html` to play offline.
+
+## Abilities
+Each robot has 4 or 5 ability slots and starts with one ability.
+
+| Control | What it does |
+|---|---|
+| Q E R F C, or click the icon | use an active ability |
+| Tab or B | upgrade panel: spend tech points, evolve abilities, see synergies and boss rewards |
+
+Passive abilities work on their own. You earn a tech point every second wave and two per boss.
+An ability evolves at level 5 once you own the stat upgrade shown on its card. Stat upgrades and
+boss rewards use no slot. When your slots are full you can replace an ability, after inspecting it.
+In co-op, both players need the same version of the game.
 
 ## Put it online (GitHub Pages)
 1. Create a repository named `<your-name>.github.io` (or any name).
@@ -28,6 +41,7 @@ The host should keep the game tab visible.
 
 ## Adding content
 Robots, enemies, bosses, arenas, upgrades, cosmetics, quests and achievements are entries in `js/data.js`.
+Abilities, synergies, boss rewards and weapons are in `js/abilities.js`; elites and wave patterns in `js/waves.js`.
 - New enemy: add the entry, an AI function in `js/enemies.js` and a drawing in `js/art.js`.
 - New robot: add the entry in `js/data.js` and a chassis in `js/robots.js`. Also add it to the list in `supabase.sql`.
 - New arena: add the entry (and add it to `supabase.sql`).
@@ -35,6 +49,9 @@ Robots, enemies, bosses, arenas, upgrades, cosmetics, quests and achievements ar
 | File | What it holds |
 |---|---|
 | game.js | run state, waves, levelling, camera, rendering |
+| abilities.js | abilities, synergies, evolutions, boss rewards |
+| waves.js | elite variants and encounters |
+| loadout.js | ability bar, choice cards, upgrade panel, run stats |
 | entities.js | player, weapons, projectiles, pickups, damage |
 | enemies.js | enemy AI and boss patterns |
 | art.js | all drawing |

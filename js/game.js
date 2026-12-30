@@ -69,6 +69,7 @@ function spawnPoint(g) {
 }
 
 function startWave(g) {
+  if (g.event) return SB.mayhem.startWave(g);
   const A = D.arenas[g.arena], w = ++g.wave, boss = A.bosses[w];
   g.phase = 'fight'; g.vacuum = false;
   g.hpMult = (1 + (w - 1) * .11) * A.mult * ease('hp', w); g.dmgMult = (1 + (w - 1) * .04) * Math.sqrt(A.mult) * ease('dmg', w);
@@ -89,9 +90,10 @@ function startWave(g) {
 function clearWave(g) {
   g.cleared = g.wave; g.vacuum = true;
   for (const p of g.players) p.tp += (g.wave % 2 === 0 ? 1 : 0) + (D.arenas[g.arena].bosses[g.wave] ? 2 : 0);
-  SB.save.bump('waves'); SB.save.best('bestWave', g.wave); SB.save.write();
+  if (!g.event) { SB.save.bump('waves'); SB.save.best('bestWave', g.wave); SB.save.write(); }
   for (const p of g.players) if (p.down) { p.down = false; p.hp = p.maxHp * .4; p.inv = 2; p.x = g.players.find(q => q !== p && !q.down)?.x ?? p.x; E().fx('text', p.x, p.y - 30, '#7dff9a', 2, 'REBOOTED'); }
   const A = D.arenas[g.arena];
+  if (g.event) return SB.mayhem.clearWave(g);
   if (g.wave >= A.waves) { g.phase = 'won'; g.endT = 2.5; Game.banner('ARENA CLEARED', 'The facility falls silent', 3); return; }
   g.phase = 'break';
   if (g.wave <= 5) for (const p of g.players) p.hp = Math.min(p.maxHp, p.hp + p.maxHp * .25);
@@ -101,7 +103,7 @@ function clearWave(g) {
 }
 
 Game.addXp = n => {
-  const g = Game.state; g.xp += n;
+  const g = Game.state; g.xp += n * (g.xpMul || 1);
   while (g.xp >= g.xpNeed) { g.xp -= g.xpNeed; g.level++; g.pending++; g.xpNeed = 20 + (g.level - 1) * 12; SB.save.bump('levels'); SB.save.best('bestLevel', g.level); }
 };
 Game.addScrap = n => {
@@ -182,7 +184,7 @@ Game.step = dt => {
   else if (g.phase === 'won') { if ((g.endT -= dt) <= 0) return Game.end(true); }
   if (g.queue.length && !cine && (g.spawnT -= dt) <= 0 && g.enemies.length < Math.min(48, g.survive > 0 ? 7 + g.wave : g.wave <= 4 ? 5 + g.wave * 2 : 14 + g.wave * 2)) {
     const [x, y] = SB.waves.spawnPoint(g, spawnPoint), group = Math.min(g.queue.length, 1 + Math.floor(g.wave / 4));
-    for (let i = 0; i < group; i++) SB.waves.maybeElite(g, SB.enemies.spawn(g.queue.pop(), U.clamp(x + U.rand(-60, 60), 90, W - 90), U.clamp(y + U.rand(-60, 60), 90, H - 90), g.hpMult, g.dmgMult));
+    for (let i = 0; i < group; i++) { const e = SB.enemies.spawn(g.queue.pop(), U.clamp(x + U.rand(-60, 60), 90, W - 90), U.clamp(y + U.rand(-60, 60), 90, H - 90), g.hpMult, g.dmgMult); SB.waves.maybeElite(g, e); if (g.event) SB.mayhem.onSpawn(g, e); }
     g.spawnT = Math.max(.55, 1.5 - g.wave * .05) + (g.wave <= 4 ? .4 : 0);
   }
   // survival waves keep the machines coming until the timer runs out
@@ -199,6 +201,7 @@ Game.step = dt => {
   SB.enemies.updateZones(dt);
   if (!cine) hazards(g, dt);
   E().updatePickups(dt);
+  SB.mayhem.update(g, dt);
   for (const d of g.delayed) if ((d.t -= dt) <= 0) d.fn();
   g.delayed = g.delayed.filter(d => d.t > 0);
   g.enemies = g.enemies.filter(e => !e.dead);
@@ -215,6 +218,7 @@ Game.summary = won => {
   const s = { arena: g.arena, won, wave: g.wave, cleared: g.cleared, kills: g.kills, scrap: Math.floor(g.runScrap), time: Math.floor(g.time), level: g.level, bosses: g.bossKills, coop: g.players.length > 1, stats: g.players.map(p => ({ ...p.stats, abil: p.abil.map(a => ({ id: a.id, lv: a.lv, evo: a.evo })), rewards: [...p.rewards], weapon: p.weapon })), cheated: !!g.cheated };
   s.score = Math.round((s.kills * 10 + s.cleared * 250 + s.bosses * 1000 + s.level * 50 + (won ? 5000 + Math.max(0, 1500 - s.time) * 3 : 0)) * A.mult);
   s.rewards = { scrap: s.scrap + s.cleared * 8, cores: g.coreReward + Math.floor(s.cleared / 4) + (won ? 25 : 0), xp: s.kills + s.cleared * 20 + s.bosses * 100 };
+  if (g.event) { s.event = SB.mayhem.summary(g); s.rewards.cores = won ? 8 : 0; }
   return s;
 };
 
@@ -222,10 +226,14 @@ Game.summary = won => {
 Game.bank = s => {
   const d = SB.save.data, kind = Game.me().kind;
   d.scrap += s.rewards.scrap; d.cores += s.rewards.cores; SB.save.addXp(s.rewards.xp);
-  SB.save.bump('runs'); SB.save.bump('time', s.time);
-  if (s.won) SB.save.bump('wins');
-  if (s.coop) SB.save.bump('coopRuns');
-  if (s.cleared >= 5 && kind === 'scout') SB.save.bump('run_scout');
+  SB.save.bump('time', s.time);
+  if (s.event) SB.mayhem.bank(s); // the event keeps its own records and never counts toward standard unlocks
+  else {
+    SB.save.bump('runs');
+    if (s.won) SB.save.bump('wins');
+    if (s.coop) SB.save.bump('coopRuns');
+    if (s.cleared >= 5 && kind === 'scout') SB.save.bump('run_scout');
+  }
   s.robot = kind;
   SB.save.write();
 };
@@ -236,7 +244,7 @@ Game.end = (won, quiet = false) => {
   const s = Game.summary(won);
   if (g.net === 'host') SB.coop.onEnd(s);
   Game.bank(s);
-  if (!quiet) SB.ui.showResults(s);
+  if (!quiet) (s.event ? SB.mayhemUI.showResults : SB.ui.showResults)(s);
   return s;
 };
 
@@ -298,6 +306,7 @@ function drawShot(s) {
   if (fx.style === 'orb') { ctx.beginPath(); ctx.arc(0, 0, 6 * k, 0, TAU); ctx.fill(); }
   else if (fx.style === 'star' || fx.style === 'heart') { if (fx.style === 'star') ctx.rotate((s.x + s.y) / 25); else ctx.rotate(-Math.PI / 2); Art().shape(ctx, fx.style, 0, 0, 9 * k, col); }
   else if (fx.style === 'zap') Art().shape(ctx, 'zap', 0, 0, 13 * k, col);
+  else if (fx.style === 'rocket') { ctx.fillRect(-9 * k, -3.5 * k, 15 * k, 7 * k); ctx.beginPath(); ctx.moveTo(6 * k, -4.5 * k); ctx.lineTo(13 * k, 0); ctx.lineTo(6 * k, 4.5 * k); ctx.fill(); Art().glow(ctx, -13 * k, 0, 9 * k, '#ffb43d', .9); }
   else if (fx.style === 'beam') ctx.fillRect(-30 * k, -3 * k, 46 * k, 6 * k);
   else if (fx.style === 'needle') ctx.fillRect(-14 * k, -1.5, 24 * k, 3);
   else if (fx.style === 'shard') { ctx.beginPath(); ctx.moveTo(10 * k, 0); ctx.lineTo(-4, -5 * k); ctx.lineTo(-9, 0); ctx.lineTo(-4, 5 * k); ctx.fill(); }
@@ -306,7 +315,7 @@ function drawShot(s) {
 }
 
 // Floor lighting: a small light map multiplied over the ground, so lamps, shots and blasts really light it.
-const AMBIENT = { scrapyard: '#8389a6', reactor: '#6f8aa2', factory: '#55506e' };
+const AMBIENT = { midnight: '#8b7eab', scrapyard: '#8389a6', reactor: '#6f8aa2', factory: '#55506e' };
 let lightCv, bloomA, bloomB;
 function lightFloor(g, s, ox, oy) {
   if (SB.save.data.settings.quality === 'low') return;
@@ -314,7 +323,7 @@ function lightFloor(g, s, ox, oy) {
   if (!lightCv) lightCv = document.createElement('canvas');
   if (lightCv.width !== w || lightCv.height !== h) { lightCv.width = w; lightCv.height = h; }
   const l = lightCv.getContext('2d'), k = s / 8;
-  l.setTransform(1, 0, 0, 1, 0, 0); l.globalCompositeOperation = 'source-over'; l.fillStyle = AMBIENT[g.arena]; l.fillRect(0, 0, w, h);
+  l.setTransform(1, 0, 0, 1, 0, 0); l.globalCompositeOperation = 'source-over'; l.fillStyle = g.event?.mod === 'blackout' ? '#1a1830' : AMBIENT[g.arena]; l.fillRect(0, 0, w, h);
   l.setTransform(k, 0, 0, k, ox / 8, oy / 8);
   const vw = cv.width / s, vh = cv.height / s;
   const lit = (x, y, r, color, a) => { if (Math.abs(x - g.cam.x) < vw / 2 + r && Math.abs(y - g.cam.y) < vh / 2 + r) Art().glow(l, x, y, r, color, a); };
@@ -356,11 +365,13 @@ function renderGame(t, dt) {
   ctx.setTransform(s, 0, 0, s, ox, oy);
   ctx.drawImage(arenaCanvas, 0, 0);
   lightFloor(g, s, ox, oy);
+  if (g.event) SB.mayhemArt.ground(ctx, g, t);
   drawZones(g);
   for (const it of g.pickups) {
     const bob = Math.sin(t * 5 + it.x) * 2;
     if (it.type === 'xp') { Art().glow(ctx, it.x, it.y, 12, '#5fe3ff', .8); ctx.fillStyle = '#c9f6ff'; ctx.beginPath(); ctx.moveTo(it.x, it.y - 5 + bob); ctx.lineTo(it.x + 4, it.y + bob); ctx.lineTo(it.x, it.y + 5 + bob); ctx.lineTo(it.x - 4, it.y + bob); ctx.fill(); }
     else if (it.type === 'scrap') { ctx.save(); ctx.translate(it.x, it.y + bob); ctx.rotate(t * 2 + it.y); Art().glow(ctx, 0, 0, 13, '#ffb43d', .6); ctx.strokeStyle = '#ffc861'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, 4.5, 0, TAU); ctx.stroke(); for (let i = 0; i < 4; i++) { ctx.rotate(TAU / 4); ctx.fillStyle = '#ffc861'; ctx.fillRect(5, -1.5, 3, 3); } ctx.restore(); }
+    else if (it.type === 'token') SB.mayhemArt.token(ctx, it, t);
     else { Art().glow(ctx, it.x, it.y, 22, '#7dff9a'); ctx.fillStyle = '#e8fff0'; ctx.fillRect(it.x - 7, it.y - 2.5 + bob, 14, 5); ctx.fillRect(it.x - 2.5, it.y - 7 + bob, 5, 14); }
   }
   for (const tu of g.turrets) { ctx.save(); ctx.translate(tu.x, tu.y); if (tu.big) ctx.scale(1.35, 1.35); Art().shadow(ctx, 0, 0, 16); ctx.fillStyle = '#2b3242'; ctx.strokeStyle = '#ffb43d'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, 14, 0, TAU); ctx.fill(); ctx.stroke(); ctx.rotate(tu.a); ctx.fillStyle = '#8d9bb0'; ctx.fillRect(4, -4, 22, 8); Art().glow(ctx, 0, 0, 24, '#ffb43d', .6); ctx.restore(); }
@@ -388,6 +399,7 @@ function renderGame(t, dt) {
     for (const d of p.drones) { ctx.save(); ctx.translate(d.x, d.y); Art().glow(ctx, 0, 0, 20, '#7dff9a', .7); ctx.fillStyle = '#2b3242'; ctx.strokeStyle = '#7dff9a'; ctx.lineWidth = 2; ctx.rotate(t * 3); ctx.beginPath(); ctx.rect(-7, -7, 14, 14); ctx.fill(); ctx.stroke(); ctx.restore(); }
     for (let j = 0; j < (p.mods.blades || 0); j++) { const a = p.bladeA + j * TAU / p.mods.blades; ctx.save(); ctx.translate(p.x + Math.cos(a) * (p.bladeR || 82), p.y + Math.sin(a) * (p.bladeR || 82)); ctx.rotate(t * 14); Art().glow(ctx, 0, 0, 22, '#cfe8ff', .5); ctx.fillStyle = SB.abil.get(p, 'saw')?.evo ? '#ff6a4d' : '#d6dde8'; ctx.beginPath(); for (let q = 0; q < 16; q++) { const r = q % 2 ? 9 : 15, b = q / 16 * TAU; ctx.lineTo(Math.cos(b) * r, Math.sin(b) * r); } ctx.fill(); ctx.fillStyle = '#2b3242'; ctx.beginPath(); ctx.arc(0, 0, 4, 0, TAU); ctx.fill(); ctx.restore(); }
   });
+  if (g.event) SB.mayhemArt.crates(ctx, g, t);
   for (const sh of g.shots) drawShot(sh);
   for (const b of g.bullets) { Art().glow(ctx, b.x, b.y, b.r * 3.2, b.color); ctx.fillStyle = b.color; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, TAU); ctx.fill(); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(b.x, b.y, b.r * .45, 0, TAU); ctx.fill(); ctx.strokeStyle = '#12060a'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(b.x, b.y, b.r + 1, 0, TAU); ctx.stroke(); }
   ctx.globalCompositeOperation = 'lighter';
@@ -406,7 +418,7 @@ function renderGame(t, dt) {
   ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
   if (SB.save.data.settings.quality !== 'low') drawAmbient(dt, A.accent);
   const px = view.w / 2 + (focus.x - g.cam.x) * view.scale, py = view.h / 2 + (focus.y - g.cam.y) * view.scale;
-  drawVignette(A.dark, px, py);
+  drawVignette(A.dark || g.event?.mod === 'blackout', px, py);
   const boss = SB.boss.current(g);
   if (boss && (boss.phase > 1 || boss.state === 'dying')) { // the arena takes on the boss's phase colour
     const pulse = .05 + .035 * Math.sin(t * (boss.phase === 3 ? 6 : 3));

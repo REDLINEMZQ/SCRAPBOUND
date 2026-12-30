@@ -251,3 +251,20 @@ input.num{width:80px;text-align:center}
 .banner.low{top:64%}
 .banner h2{text-wrap:balance}
 @media (max-width:560px){.br{bottom:76px}}
+
+/* Midnight Mayhem */
+.mainnav .eventbtn{--line:#c94bb0;--face:linear-gradient(100deg,#3a1856,#1a1236 60%,#3a2a0e)}
+.mainnav .eventbtn .ico{color:#ffd23d}
+.money.token{color:#ffd23d}
+.eventhero{display:flex;gap:24px;flex-wrap:wrap;padding:20px;margin-bottom:14px;--line:#c94bb0}
+.eventhero .grow{flex:1 1 300px;min-width:0}
+.eventgo{display:flex;flex-direction:column;align-items:center;gap:8px;margin-inline:auto}
+.waveplan{display:flex;flex-direction:column;gap:7px}
+.waveplan div{display:grid;grid-template-columns:92px 1fr;gap:12px;border-left:2px solid #c94bb0;padding-left:10px}
+.waveplan b{color:#ffd23d;font:13px var(--mono);align-self:center}
+.eventstats{padding:14px 18px;margin-bottom:6px}
+.evhud{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:6px;pointer-events:none}
+.evhud span{font:700 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--c);background:#0a0c18cc;border:1px solid var(--c);padding:2px 8px;box-shadow:0 0 8px -3px var(--c)}
+.celebrate{display:flex;justify-content:center;margin:6px 0}
+.preview.victory{border:1px solid #c94bb0;box-shadow:0 0 24px -6px #ff4fd8;height:auto!important}
+.unlocked{color:#ffd23d;font-weight:700}

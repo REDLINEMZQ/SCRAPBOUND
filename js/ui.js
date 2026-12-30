@@ -71,11 +71,11 @@ function tabs(items, active, go) { return h('nav', { class: 'tabs' }, items.map(
 
 const Screens = {
   menu() {
-    const nav = [['play', 'PLAY'], ['garage', 'GARAGE'], ['wardrobe', 'WARDROBE'], ['market', 'SCRAP MARKET'], ['quests', 'QUESTS'], ['collection', 'COLLECTION'], ['leaderboard', 'LEADERBOARD'], ['settings', 'SETTINGS']];
+    const nav = [['play', 'PLAY'], ['mayhem', 'MIDNIGHT MAYHEM'], ['garage', 'GARAGE'], ['wardrobe', 'WARDROBE'], ['market', 'SCRAP MARKET'], ['quests', 'QUESTS'], ['collection', 'COLLECTION'], ['leaderboard', 'LEADERBOARD'], ['settings', 'SETTINGS']];
     const ready = save().daily.quests.filter(q => !q.claimed && q.progress >= D.dailyPool.find(p => p.id === q.id).goal).length + D.milestones.filter(m => !save().claimed.includes(m.id) && SB.save.stat(m.stat) >= m.goal).length;
     return [topbar(), h('main', { class: 'home' },
       h('div', { class: 'logo' }, h('h1', {}, 'SCRAP', h('em', {}, 'BOUND')), h('p', {}, 'The humans are gone. The machines stayed. Wake up.')),
-      h('nav', { class: 'mainnav' }, nav.map(([id, label]) => btn([icon(id), h('span', {}, label), id === 'quests' && ready ? h('span', { class: 'badge' }, String(ready)) : null], () => UI.show(id), id === 'play' ? 'primary big' : ''))),
+      h('nav', { class: 'mainnav' }, nav.map(([id, label]) => btn([icon(id), h('span', {}, label), id === 'quests' && ready ? h('span', { class: 'badge' }, String(ready)) : null], () => UI.show(id), id === 'play' ? 'primary big' : id === 'mayhem' ? 'eventbtn' : ''))),
       h('footer', {}, btn('Update notes', updates, 'ghost small'), btn('Credits', credits, 'ghost small')),
       !SB.save.ok && h('p', { class: 'warn' }, 'This browser is blocking storage, so progress will not be kept.'))];
   },
@@ -83,7 +83,7 @@ const Screens = {
   play() {
     const d = save();
     return page('Deploy', 'Choose an arena and a robot. 20 waves, bosses every 5.',
-      h('div', { class: 'grid arenas' }, Object.entries(D.arenas).map(([id, a]) => {
+      h('div', { class: 'grid arenas' }, Object.entries(D.arenas).filter(([, a]) => !a.event).map(([id, a]) => {
         const open = SB.save.unlocked(a);
         return h('button', { type: 'button', class: `card arena ${d.arena === id ? 'sel' : ''} ${open ? '' : 'locked'}`, style: `--a:${a.accent};--b:${a.floor}`, onclick: () => { if (!open) return SB.audio.play('deny'); d.arena = id; SB.save.write(); UI.show('play'); } },
           h('h3', {}, a.name), h('p', {}, a.desc), h('small', {}, open ? `Score ×${a.mult}` : `Locked: ${a.unlock.text} (best ${SB.save.stat('bestWave')})`));
@@ -136,11 +136,12 @@ const Screens = {
       }) : null;
       stage.replaceChildren(...[robotPreview(d.robot, l, 240), fxDemo, h('h3', {}, c.name), h('p', { class: 'muted' }, c.desc),
         own ? btn(d.equipped[cat] === c.id ? 'Equipped' : 'Equip', () => { SB.save.equip(c.id); UI.show('wardrobe', cat); }, 'primary') :
+          c.event ? h('div', {}, h('p', { class: 'lockline' }, c.cur === 'ach' ? 'Win Midnight Mayhem to unlock' : `Midnight Mayhem shop: ${c.price} tokens`), btn('Go to event', () => UI.show('mayhem'))) :
           c.cur === 'ach' ? h('p', { class: 'lockline' }, 'Unlock: ' + D.achievements.find(a => a.cosmetic === c.id).text) :
             h('div', {}, money(c.cur, SB.save.price(c)), btn('View in market', () => UI.show('market', c.id)))].filter(Boolean));
     };
     const items = h('div', { class: 'grid items' }, D.cosmetics.filter(c => c.cat === cat).map(c => btn(
-      [h('b', {}, c.name), h('small', {}, d.equipped[cat] === c.id ? 'Equipped' : d.owned.includes(c.id) ? 'Owned' : c.cur === 'ach' ? 'Achievement' : 'Locked')],
+      [h('b', {}, c.name), h('small', {}, d.equipped[cat] === c.id ? 'Equipped' : d.owned.includes(c.id) ? 'Owned' : c.event ? 'Event' : c.cur === 'ach' ? 'Achievement' : 'Locked')],
       e => { selected = c.id; for (const x of items.children) x.classList.remove('sel'); e.currentTarget.classList.add('sel'); draw(); },
       `item ${d.equipped[cat] === c.id ? 'sel' : ''} ${d.owned.includes(c.id) ? '' : 'locked'}`)));
     draw();
@@ -160,7 +161,7 @@ const Screens = {
     };
     return page('Scrap Market', 'Paid for with currency you earn by playing. No real money.',
       h('h2', {}, 'Featured today · 25% off'), h('div', { class: 'grid shopgrid' }, featured.map(card)),
-      h('h2', {}, 'All stock'), h('div', { class: 'grid shopgrid' }, D.cosmetics.filter(c => c.price > 0 && !featured.includes(c.id)).map(c => card(c.id))));
+      h('h2', {}, 'All stock'), h('div', { class: 'grid shopgrid' }, D.cosmetics.filter(c => c.price > 0 && !c.event && !featured.includes(c.id)).map(c => card(c.id))));
   },
 
   quests() {
@@ -211,7 +212,7 @@ const Screens = {
           h('table', {}, h('thead', {}, h('tr', {}, ['#', 'Pilot', 'Score', 'Wave', 'Kills', 'Time', 'Robot', 'Date'].map(x => h('th', {}, x)))),
             h('tbody', {}, rows.map((r, i) => h('tr', { class: r.mine ? 'mine' : '' }, [i + 1, r.name + (r.coop ? ' (co-op)' : ''), U.fmt(r.score), r.wave, r.kills, U.fmtTime(r.time), D.robots[r.robot].name.replace('THE ', ''), r.date].map(x => h('td', {}, String(x)))))))].filter(Boolean));
     })();
-    return page('Leaderboard', null, sub, tabs(Object.entries(D.arenas).map(([id, a]) => [id, a.name]), arena, id => UI.show('leaderboard', id)), list, h('div', { class: 'row' }, btn('Refresh', () => UI.show('leaderboard', arena))));
+    return page('Leaderboard', null, sub, tabs(Object.entries(D.arenas).filter(([, a]) => !a.event).map(([id, a]) => [id, a.name]), arena, id => UI.show('leaderboard', id)), list, h('div', { class: 'row' }, btn('Refresh', () => UI.show('leaderboard', arena))));
   },
 
   settings() {
@@ -225,7 +226,8 @@ const Screens = {
 const BESTIARY = {
   scrapper: 'Runs you down and lunges when close.', drone: 'Darts in unpredictable zigzags.', ranger: 'Holds its distance, strafes, and fires after a short charge.',
   bomber: 'Stops near you and marks a blast circle. Get out before it fills.', bruiser: 'Armored and slow. Its slam is marked on the floor.', sentinel: 'Elite. Rotates between a spread shot, a bullet ring and targeted strikes.',
-  titan: 'Slams, shockwaves and marked charges. Dash through the rings.', warden: 'Three phases of volleys, spirals, mortars and pulses.'
+  titan: 'Slams, shockwaves and marked charges. Dash through the rings.', warden: 'Three phases of volleys, spirals, mortars and pulses.',
+  popper: 'Event machine. Lobs shells that burst into shrapnel.', foreman: 'Event mini-boss. Rockets, charges and slams.', engine: 'Event boss. Clock hands, twelve strikes and fireworks.'
 };
 const codex = () => h('div', { class: 'grid codex' }, Object.values(D.abilities).map(a => h('article', { class: 'card up', style: `--r:${a.color}` },
   h('span', { class: 'icon' }, icon(a.id)), h('b', {}, a.name), h('small', {}, `${a.type === 'active' ? 'Active' : 'Passive'} ability · evolves into ${a.evo[0]}`), h('p', {}, a.desc))), D.upgrades.map(u => h('article', { class: 'card up', style: `--r:${D.rarity[u.rarity].color}` },
@@ -255,9 +257,10 @@ function settingsPanel() {
     h('div', { class: 'keylist' }, [['W A S D / arrows', 'Move'], ['Mouse', 'Aim'], ['Left click (hold)', 'Attack'], ['Space', 'Dash'], ['Q E R F C', 'Active abilities'], ['Tab or B', 'Upgrade panel'], ['Esc or P', 'Pause'], ['1 2 3', 'Choose upgrade']].map(([k, v]) => h('div', {}, h('kbd', {}, k), h('span', {}, v)))));
 }
 
-const updates = () => modal('Update 1.4', h('ul', {}, ['Rebuilt boss fights: three phases, new attacks with warnings, transformations and defeat sequences', 'Ability slots, active abilities on Q E R F and an upgrade panel', 'Evolutions and synergies', 'Boss salvage: weapons and modules', 'Elite machines, new wave types and survival challenges', 'Detailed run statistics', '4 new robot classes: Phantom, Lancer, Tesla and Inferno', 'Every robot redrawn', 'New bright skins, heads, armor, trails and effects', 'New interface, icons and fonts', 'Shaded machines, live floor lighting, bloom and lens flares', 'Gentler first waves and first boss', `${Object.keys(D.robots).length} robots`, '3 arenas, 6 enemy types, 2 bosses', `${D.upgrades.length} upgrades and ${D.cosmetics.length} cosmetics`, 'Daily quests, milestones and achievements', 'Leaderboard with run posting', 'Two-player online co-op (website version)', 'Coming later: new arenas, weapons and game modes'].map(x => h('li', {}, x))), [{ label: 'Close' }]);
+const updates = () => modal('Update 1.5', h('ul', {}, ['Midnight Mayhem: a ten-wave event mode you can play at any time', 'Firework Launcher, celebration crates, golden machines and chaos modifiers', 'Two new bosses: Foreman Fizz and the Midnight Engine', 'Event cosmetics, collectibles, titles and a victory celebration'].map(x => h('li', {}, x))));
 const credits = () => modal('Credits', h('div', {}, h('p', {}, 'SCRAPBOUND: an original browser game.'), h('p', { class: 'muted' }, 'Fonts: Chakra Petch and Share Tech Mono (SIL Open Font Licence). '), h('p', { class: 'muted' }, 'All artwork is drawn in code and all sound and music are synthesised in your browser. Co-op networking uses the open-source PeerJS library (MIT licence).')), [{ label: 'Close' }]);
 
+Object.assign(UI, { Screens, page, btn, money, modal, robotPreview, preview, toMenu: () => toMenu(), clearOverlays: () => clearOverlays() });
 UI.show = (name, arg) => {
   const changed = name !== screen;
   if (screen === 'coop' && name !== 'coop' && SB.game.mode !== 'play') SB.coop.close();
@@ -277,7 +280,7 @@ function startSolo() {
   SB.coop.close();
   const d = save();
   if (!SB.save.unlocked(D.robots[d.robot])) d.robot = 'scout';
-  if (!SB.save.unlocked(D.arenas[d.arena])) d.arena = 'scrapyard';
+  if (!SB.save.unlocked(D.arenas[d.arena]) || D.arenas[d.arena].event) d.arena = 'scrapyard';
   SB.game.start(d.arena, [{ kind: d.robot, look: { ...d.equipped }, name: d.name || 'Unit' }]);
 }
 
@@ -311,6 +314,7 @@ UI.hud = () => {
   set('lv', g.level, v => H.level.textContent = v);
   set('wave', g.survive > 0 ? 's' + Math.ceil(g.survive) : g.wave, v => H.wave.textContent = typeof v === 'string' ? `SURVIVE ${v.slice(1)}s` : v ? `WAVE ${v} / ${D.arenas[g.arena].waves}` : 'STAND BY');
   set('time', U.fmtTime(g.time), v => H.time.textContent = v);
+  SB.mayhemUI.hud(g, p);
   set('scrap', Math.floor(g.runScrap), v => H.scrap.textContent = v);
   set('kills', g.kills, v => H.kills.textContent = v + ' destroyed');
   set('dash', p.dashCd > 0 ? Math.ceil(p.dashCd / p.dashCdMax * 50) : 0, v => { H.dash.firstChild.style.height = v * 2 + '%'; H.dash.classList.toggle('ready', !v); });
@@ -340,7 +344,7 @@ UI.togglePause = () => {
   const root = () => body.replaceChildren(h('h2', {}, g.net ? 'MENU' : 'PAUSED'), ...(g.net ? [h('p', { class: 'warn' }, 'Co-op keeps running while this is open.')] : []),
     btn('Resume', () => UI.togglePause(), 'primary'),
     btn('Settings', () => body.replaceChildren(h('h2', {}, 'Settings'), settingsPanel(), btn('Back', root))),
-    g.net ? '' : btn('Restart run', () => modal('Restart run?', h('p', {}, 'Rewards earned so far are kept.'), [{ label: 'Cancel', cls: 'ghost' }, { label: 'Restart', cls: 'primary', run: () => { SB.game.end(false, true); startSolo(); } }])),
+    g.net ? '' : btn('Restart run', () => modal('Restart run?', h('p', {}, 'Rewards earned so far are kept.'), [{ label: 'Cancel', cls: 'ghost' }, { label: 'Restart', cls: 'primary', run: () => { SB.game.end(false, true); if (g.event) SB.mayhem.start(); else startSolo(); } }])),
     btn('Admin panel', () => SB.admin.toggle()),
     btn('Return to main menu', () => modal('Leave this run?', h('p', {}, 'Rewards earned so far are kept.'), [{ label: 'Cancel', cls: 'ghost' }, { label: 'Leave', cls: 'primary', run: () => { if (g.net === 'guest') { const s = SB.game.summary(false); SB.game.bank(s); } else SB.game.end(false, true); SB.coop.close(); toMenu(); } }])));
   root();

@@ -24,6 +24,7 @@ En.kill = (e, p) => {
   if (e.elite) { if (p?.stats) p.stats.elites++; if (Math.random() < .25) g.pickups.push({ type: 'hp', value: 18, x: e.x, y: e.y, vx: 0, vy: 0, pull: false, id: ++g.nextId }); E().fx('ring', e.x, e.y, D.affixes[e.affix].color, 110); }
   if (e.affix === 'volatile') danger(e.x, e.y, 120, .85, 22 * e.dmgMult, '#ff5a3d');
   if (p) SB.abil.onKill(e, p);
+  if (g.event) SB.mayhem.onKill(g, e, p);
   E().fx('boom', e.x, e.y, (p || g.players[0]).look.boom, e.boss ? 90 : def.elite ? 40 : 14, def.color);
   E().fx('spark', e.x, e.y, def.color, e.boss ? 50 : 6);
   E().snd(e.boss ? 'boom' : 'die');
@@ -85,6 +86,22 @@ const AI = {
       if (e.seq === 2) for (let i = 0; i < 3; i++) danger(p.x + (i ? U.rand(-140, 140) : 0), p.y + (i ? U.rand(-140, 140) : 0), 72, .9 + i * .18, dmg, '#ff5ad1');
     }
   },
+};
+
+// Party Popper: keeps its distance and lobs a shell that bursts into shrapnel.
+AI.popper = (e, p, d, a, dt) => {
+  e.face = a;
+  if (e.wind > 0) {
+    if (e.wind - dt <= 0) {
+      const x = p.x, y = p.y, dm = D.enemies.popper.dmg * e.dmgMult, g = G();
+      g.zones.push({ kind: 'warn', x, y, r: 66, t: 1, max: 1, dmg: dm, color: '#ff4fd8' });
+      g.delayed.push({ t: 1, fn: () => { for (let i = 0; i < 6; i++) bullet(x, y, i / 6 * TAU + e.id, 170, dm * .6, '#ff9ae0', 6); E().fx('spark', x, y, '#ffd23d', 18); } });
+      e.cd = U.rand(2.6, 3.6);
+    }
+    return;
+  }
+  if (d < 230) move(e, a + Math.PI + e.strafe * .6, e.speed, dt); else if (d > 400) move(e, a, e.speed, dt); else move(e, a + e.strafe * Math.PI / 2, e.speed * .6, dt);
+  if (e.cd <= 0 && d < 560) { e.wind = .6; e.strafe *= -1; }
 };
 
 En.update = dt => {

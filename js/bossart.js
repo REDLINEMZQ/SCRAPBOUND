@@ -119,6 +119,9 @@ function warden(c, b, t, s) {
   rim(c, r * coreScale, col);
 }
 
+Art.bossBodies = { titan, warden };
+Art.bossKit = { cracks, flames };
+
 Art.boss = (c, b, t) => {
   const s = read(b, t), { r, col, state, k, v } = s;
   c.save(); c.translate(b.x, b.y);
@@ -134,7 +137,7 @@ Art.boss = (c, b, t) => {
   if (state === 'dying') c.translate(U.rand(-1, 1) * k * 7, U.rand(-1, 1) * k * 7);
   if (state === 'shift') { const p = 1 + Math.sin(Math.min(1, k / .58) * Math.PI) * .16; c.scale(p, p); c.translate(U.rand(-3, 3), U.rand(-3, 3)); }
   if (state === 'wind' && b.type === 'titan') c.translate(U.rand(-1.5, 1.5), U.rand(-1.5, 1.5));
-  (b.type === 'titan' ? titan : warden)(c, b, t, s);
+  (Art.bossBodies[b.type] || warden)(c, b, t, s);
   c.restore();
   if (state === 'shift') { // gathering light, then the burst
     const g = Math.min(1, k / .58); Art.glow(c, 0, 0, r * (1.5 + g * 2), '#ffffff', k < .58 ? g * .6 : Math.max(0, .9 - (k - .58) * 2.4));

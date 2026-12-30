@@ -147,6 +147,9 @@ const ATK = B.attacks = {
     fire(e) { shake(18); snd('nova'); ringShot(e, 30, 250, dmg(e) * .65, '#ff9ae0'); later(e, .35, () => ringShot(e, 30, 190, dmg(e) * .65, '#b98bff', .1)); } }
 };
 
+// shared with boss files added by game modes
+B.tools = { dmg, target, inside, zone, danger, shock, later, bullet, ringShot, beam, snd, shake, summon };
+
 /* ---------- state machine ---------- */
 function enter(e, state, dur) { e.state = state; e.t = 0; e.dur = dur; e.rushing = false; }
 // Remove every warning, beam and queued hit that belongs to this boss.
@@ -241,7 +244,7 @@ B.update = (e, p, dt) => {
     case 'move': {
       turn(e, a, 6, dt);
       const quick = 1 + (e.phase - 1) * .2;
-      if (e.type === 'titan') { if (d > 120) step(e, a, e.speed * quick, dt); }
+      if (e.type === 'titan' || B.info[e.type].chase) { if (d > 120) step(e, a, e.speed * quick, dt); }
       else { if (d > 360) step(e, a, e.speed * quick, dt); else if (d < 240) step(e, a + Math.PI, e.speed * .8, dt); else step(e, a + Math.PI / 2 * (e.seq % 2 ? 1 : -1), e.speed * .7 * quick, dt); }
       if ((e.gcd -= dt) <= 0) {
         const id = choose(e, d);

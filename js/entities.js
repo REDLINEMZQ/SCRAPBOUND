@@ -42,6 +42,7 @@ E.fx = (type, x, y, color, n = 8, text) => {
     const col = () => fx.color === 'prism' ? SB.art.color('prism', U.rand(5)) : fx.color || text || '#ffa13d';
     const shape = fx.style === 'star' || fx.style === 'pixel' ? fx.style : undefined;
     if (fx.style === 'nova') { g.rings.push({ x, y, r: 4, max: n * 7, color: col(), t: .35 }, { x, y, r: 4, max: n * 3.5, color: '#ff4fd8', t: .35 }); }
+    if (fx.style === 'firework') { for (let k = 0; k < 3; k++) g.rings.push({ x, y, r: 4, max: n * (2.5 + k * 1.6), color: ['#ffd23d', '#ff4fd8', '#4fd8ff'][k], t: .3 }); }
     if (fx.style === 'ring') { g.rings.push({ x, y, r: 4, max: n * 5, color: col(), t: .35 }); }
     for (let i = 0; i < n * q && g.parts.length < 600; i++) {
       const a = U.rand(TAU), s = U.rand(60, 320), imp = fx.style === 'implode';
@@ -61,6 +62,7 @@ E.snd = snd;
 E.hurtEnemy = (e, amount, p, kx = 0, ky = 0, crit = false, quiet = false) => {
   if (e.dead || e.spawn > 0) return false;
   if (SB.admin?.oneHit && p === SB.game.me()) amount = Math.max(amount, e.hp);
+  if (p?.ev?.dmg > 0) amount *= 1.4;
   if (e.affix === 'armored') amount *= .5;
   if (e.boss && (amount = SB.boss.damage(e, amount)) <= 0) return false;
   if (p?.stats) p.stats.dealt += Math.max(0, Math.min(amount, e.hp));
@@ -105,13 +107,13 @@ E.hurtPlayer = (p, amount, sx, sy) => {
 /* ---------- weapons ---------- */
 E.shoot = (p, x, y, a, dmg, opts = {}) => {
   const w = opts.weapon, v = p.shotSpeed * (w?.speed || 1);
-  G().shots.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, a, dmg, owner: p, r: w?.dmg > 1.5 ? 9 : 5, life: w?.life || .85, fx: p.look.attack,
-    pierce: opts.ally ? opts.pierce || 0 : (p.mods.pierce || 0) + (w?.pierce || 0), bounce: opts.ally ? 0 : p.mods.ricochet || 0, explosive: opts.ally ? 0 : (p.mods.explosive || 0) + (w?.explosive || 0), ally: !!opts.ally, hit: new Set() });
+  G().shots.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, a, dmg, owner: p, r: w?.dmg > 1.5 ? 9 : 5, life: w?.life || .85, fx: w?.fx || p.look.attack,
+    pierce: opts.ally ? opts.pierce || 0 : (p.mods.pierce || 0) + (w?.pierce || 0), bounce: opts.ally ? 0 : p.mods.ricochet || 0, explosive: opts.ally ? 0 : (p.mods.explosive || 0) + (w?.explosive || 0), fw: !!w?.fw, ally: !!opts.ally, hit: new Set() });
 };
 function attack(p) {
-  p.atkCd = 1 / (p.rate * (p.haste > 0 ? 1.4 : 1) * (p.ocT > 0 ? 1 + p.ocPow : 1));
+  p.atkCd = 1 / (p.rate * (p.haste > 0 ? 1.4 : 1) * (p.ocT > 0 ? 1 + p.ocPow : 1) * (p.ev?.rate > 0 ? 1.4 : 1));
   p.attacks++; p.recoil = 1;
-  const w = D.weapons[p.weapon];
+  const w = p.ev?.fw > 0 ? SB.mayhem.LAUNCHER : D.weapons[p.weapon];
   if (w) p.atkCd /= w.rate;
   const n = (w?.count || 1) + (p.mods.multi || 0), spread = w?.spread || .13;
   for (let i = 0; i < n; i++) E.shoot(p, p.x + Math.cos(p.aim) * p.r * 1.5, p.y + Math.sin(p.aim) * p.r * 1.5, p.aim + (i - (n - 1) / 2) * spread + (w?.jitter ? U.rand(-w.jitter, w.jitter) : 0), p.damage * (w?.dmg || 1), { weapon: w });
@@ -166,7 +168,8 @@ E.updatePlayer = (p, dt) => {
   } else {
     const k = 1 - Math.pow(.0001, dt); // quick acceleration, short slide
     const boost = p.ocT > 0 && SB.abil.get(p, 'overclock')?.lv >= 5 ? 1.25 : 1;
-    p.vx = U.lerp(p.vx, mx * p.speed * boost, k); p.vy = U.lerp(p.vy, my * p.speed * boost, k);
+    const rush = p.ev?.speed > 0 ? 1.3 : 1;
+    p.vx = U.lerp(p.vx, mx * p.speed * boost * rush, k); p.vy = U.lerp(p.vy, my * p.speed * boost * rush, k);
     p.x += p.vx * dt; p.y += p.vy * dt;
   }
   p.x = U.clamp(p.x, 80, g.W - 80); p.y = U.clamp(p.y, 80, g.H - 80);
@@ -225,6 +228,7 @@ E.updateProjectiles = dt => {
     for (const p of g.players) if (!p.down && b.life > 0 && U.dist2(b.x, b.y, p.x, p.y) < (p.r * .8 + b.r) ** 2) { if (p.dashT <= 0 && p.inv <= 0) { E.hurtPlayer(p, b.dmg, b.x - b.vx, b.y - b.vy); b.life = 0; } }
     if (b.x < 50 || b.y < 50 || b.x > g.W - 50 || b.y > g.H - 50) b.life = 0;
   }
+  for (const s of g.shots) if (s.fw && s.life <= 0) SB.mayhem.burst(s);
   g.shots = g.shots.filter(s => s.life > 0); g.bullets = g.bullets.filter(b => b.life > 0);
   for (const t of g.turrets) {
     t.t -= dt;
@@ -259,6 +263,7 @@ E.updatePickups = dt => {
       it.gone = true;
       if (it.type === 'xp') SB.game.addXp(it.value);
       else if (it.type === 'scrap') SB.game.addScrap(it.value * target.scrapMult);
+      else if (it.type === 'token') SB.mayhem.collect(it, target);
       else { target.hp = Math.min(target.maxHp, target.hp + it.value); E.fx('text', target.x, target.y - 30, '#7dff9a', 2, '+' + it.value); }
       snd('scrap');
     }

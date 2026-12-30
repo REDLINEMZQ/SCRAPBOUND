@@ -8,6 +8,7 @@ const defaults = () => ({
   owned: D.cosmetics.filter(c => c.price === 0 && c.cur !== 'ach').map(c => c.id),
   equipped: { skin: 'skin_factory', head: 'head_visor', armor: 'armor_none', trail: 'trail_none', attack: 'atk_plasma', boom: 'boom_sparks' },
   stats: {}, achievements: [], claimed: [], daily: { date: '', quests: [] }, localRuns: [],
+  event: { tokens: 0, best: 0, wins: 0, runs: 0, golden: 0, crates: 0, fwKills: 0, foremen: 0, collect: [] },
   settings: { master: .7, music: .5, sfx: .8, shake: true, particles: 1, quality: 'high' }
 });
 const num = (v, d) => Number.isFinite(v) && v >= 0 ? v : d;
@@ -21,7 +22,9 @@ function sanitize(raw) {
   if (typeof raw.name === 'string') s.name = raw.name.slice(0, 16);
   if (typeof raw.title === 'string') s.title = raw.title.slice(0, 24);
   if (D.robots[raw.robot]) s.robot = raw.robot;
-  if (D.arenas[raw.arena]) s.arena = raw.arena;
+  if (D.arenas[raw.arena] && !D.arenas[raw.arena].event) s.arena = raw.arena;
+  for (const k in s.event) if (k !== 'collect') s.event[k] = num(raw.event?.[k], 0);
+  if (Array.isArray(raw.event?.collect)) s.event.collect = [...new Set(raw.event.collect.filter(x => typeof x === 'string'))];
   s.adminUnlock = raw.adminUnlock === true;
   if (Array.isArray(raw.owned)) s.owned = [...new Set([...s.owned, ...raw.owned.filter(id => D.cosmeticById[id])])];
   for (const cat in s.equipped) {
@@ -103,7 +106,7 @@ const Save = SB.save = {
   unlocked(def) { return !def.unlock || Save.data.adminUnlock || Save.stat(def.unlock.stat) >= def.unlock.n; },
   buy(id) {
     const c = D.cosmeticById[id], d = Save.data;
-    if (!c || c.cur === 'ach' || d.owned.includes(id)) return false;
+    if (!c || c.cur === 'ach' || c.cur === 'token' || d.owned.includes(id)) return false;
     const key = c.cur === 'core' ? 'cores' : 'scrap', price = Save.price(c);
     if (d[key] < price) return false;
     d[key] -= price; d.owned.push(id); Save.write(); return true;
@@ -115,7 +118,7 @@ const Save = SB.save = {
   },
   // Three discounted items, the same for everyone on a given day.
   featured() {
-    const rng = U.seeded('shop' + U.today()), pool = D.cosmetics.filter(c => c.price > 0);
+    const rng = U.seeded('shop' + U.today()), pool = D.cosmetics.filter(c => c.price > 0 && !c.event);
     return [0, 1, 2].map(() => pool.splice(Math.floor(rng() * pool.length), 1)[0].id);
   },
   price(c) { return Save.featured().includes(c.id) ? Math.round(c.price * .75) : c.price; },

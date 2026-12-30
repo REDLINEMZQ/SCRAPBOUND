@@ -1,4 +1,4 @@
-# SCRAPBOUND 1.4
+# SCRAPBOUND 1.5
 
 No build step and nothing to install. Open `index.html` to play offline.
 
@@ -19,6 +19,16 @@ In co-op, both players need the same version of the game.
 Each boss has three phases, starting at full health, 65% and 25%. Red and coloured shapes show where an
 attack will land. After an attack the boss is **exposed** and takes extra damage, and enough damage
 staggers it. Dashing passes through shockwaves and beams.
+
+## Midnight Mayhem (event mode)
+
+A ten-wave, New Year's-themed challenge opened from the main menu. It ignores the clock and the calendar, so it can be played at any time and replayed without limit. Solo only, and its runs are not posted to the leaderboard or counted toward standard unlocks.
+
+- Waves 1-3: regular and elite machines. Wave 4: Party Popper invasion. Wave 5: Foreman Fizz. Waves 6-9: stronger machines, each with a different random chaos modifier. Wave 10: The Midnight Engine.
+- Golden machines drop tokens. Crates give timed boosts, including the Firework Launcher.
+- Tokens buy event cosmetics. Winning unlocks two more and a victory celebration. Collectibles grant titles.
+
+Code: `js/mayhem.js` (rules), `js/mayhemboss.js`, `js/mayhemart.js`, `js/mayhemui.js`.
 
 ## Put it online (GitHub Pages)
 1. Create a repository named `<your-name>.github.io` (or any name).

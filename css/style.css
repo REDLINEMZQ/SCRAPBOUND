@@ -268,3 +268,17 @@ input.num{width:80px;text-align:center}
 .celebrate{display:flex;justify-content:center;margin:6px 0}
 .preview.victory{border:1px solid #c94bb0;box-shadow:0 0 24px -6px #ff4fd8;height:auto!important}
 .unlocked{color:#ffd23d;font-weight:700}
+
+/* Ultimate button */
+.ultbtn{position:absolute;right:14px;bottom:100px;display:flex;flex-direction:column;align-items:center;gap:4px;background:none;border:0;padding:0;cursor:pointer;pointer-events:auto;color:var(--u)}
+.ultbtn .ring{position:relative;width:74px;height:74px;border-radius:50%;display:grid;place-items:center}
+.ultbtn .ring i{position:absolute;inset:0;border-radius:50%;background:conic-gradient(var(--u) calc(var(--v,0)*1%),#2a3350 0)}
+.ultbtn .ring::after{content:"";position:absolute;inset:7px;border-radius:50%;background:radial-gradient(circle at 50% 30%,#1d2a47,#080b15)}
+.ultbtn .ring b{position:relative;z-index:1;font:700 13px var(--mono);color:#e8f1ff}
+.ultbtn small{font:700 10px var(--mono);letter-spacing:.08em;text-shadow:0 1px 3px #000}
+.ultbtn kbd{position:absolute;top:-4px;right:0;z-index:2;font:700 11px var(--mono);background:#080b15;border:1px solid var(--u);padding:0 5px;color:#fff}
+.ultbtn.ready .ring{animation:ultpulse .8s ease-in-out infinite alternate}.ultbtn.ready .ring b{color:var(--u)}
+.ultbtn.on .ring{filter:drop-shadow(0 0 12px var(--u))}
+@keyframes ultpulse{from{filter:drop-shadow(0 0 4px var(--u));transform:scale(1)}to{filter:drop-shadow(0 0 16px var(--u));transform:scale(1.08)}}
+.ultline b{color:var(--u)!important}
+@media (max-width:560px){.ultbtn{bottom:162px}}

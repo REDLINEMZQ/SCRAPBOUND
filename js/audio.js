@@ -69,6 +69,7 @@ const SFX = {
   phase: { gap: 1, fn: t => { tone(t, 'sawtooth', 60, 360, 1.4, .24); [0, .25, .5].forEach(d => tone(t + d, 'square', 233, 220, .2, .1)); noise(t + 1.45, .8, .4, 500); } },
   core: { gap: 1, fn: t => { tone(t, 'sawtooth', 420, 40, 3.6, .2); tone(t, 'sine', 80, 700, 4, .14); [0, .7, 1.3, 1.8, 2.2, 2.55, 2.85].forEach(d => tone(t + d, 'square', 660, 660, .08, .1)); } },
   victory: { gap: 1, fn: t => [392, 523, 659, 784, 1046].forEach((f, i) => tone(t + i * .13, 'triangle', f, f, .5, .2)) },
+  ultimate: { gap: .3, fn: t => { tone(t, 'sawtooth', 80, 900, .4, .22); tone(t + .38, 'sine', 160, 24, .8, .45); noise(t + .38, .7, .4, 700); [523, 784, 1046].forEach((f, i) => tone(t + .4 + i * .06, 'triangle', f, f, .5, .14)); } },
   wave: { gap: .5, fn: t => { tone(t, 'triangle', 330, 330, .15, .15); tone(t + .14, 'triangle', 494, 494, .25, .15); } },
   zap: { gap: .08, fn: t => { tone(t, 'sawtooth', 1800, 200, .12, .09); noise(t, .1, .12, 4000, sfxBus, 'highpass'); } }
 };

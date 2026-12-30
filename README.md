@@ -1,4 +1,4 @@
-# SCRAPBOUND 1.5
+# SCRAPBOUND 1.6
 
 No build step and nothing to install. Open `index.html` to play offline.
 
@@ -14,6 +14,18 @@ Passive abilities work on their own. You earn a tech point every second wave and
 An ability evolves at level 5 once you own the stat upgrade shown on its card. Stat upgrades and
 boss rewards use no slot. When your slots are full you can replace an ability, after inspecting it.
 In co-op, both players need the same version of the game.
+
+## Ultimates
+
+Every robot charges its own ultimate by fighting. Press V, right-click or the on-screen button. A single ultimate can take at most a slice of a boss's health. Code: `js/ults.js`.
+
+- Scout: Slipstorm (slowed time)
+- Tank: Wrecking Ball
+- Engineer: Titan Frame (giant mech)
+- Phantom: Thousand Cuts
+- Lancer: Sunpiercer (beam)
+- Tesla: Supercell (lightning storm)
+- Inferno: Meteor Fall
 
 ## Bosses
 Each boss has three phases, starting at full health, 65% and 25%. Red and coloured shapes show where an

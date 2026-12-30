@@ -90,13 +90,13 @@ M.start = () => {
 M.startWave = g => {
   const A = D.arenas.midnight, w = ++g.wave, plan = WAVES[w] || WAVES[9], ev = g.event, boss = A.bosses[w];
   g.phase = 'fight'; g.vacuum = false; g.waveKind = 'normal'; g.survive = 0; g.elitesLeft = 0; g.spawnT = .2;
-  g.hpMult = (1 + (w - 1) * .1) * [.75, .85, .95, 1.05, 1.05, 1.25, 1.35, 1.45, 1.55, 1.6][w - 1]; g.dmgMult = (1 + (w - 1) * .035) * [.6, .72, .85, .95, 1, 1.2, 1.25, 1.35, 1.4, 1.45][w - 1];
+  g.hpMult = (1 + (w - 1) * .1) * [.75, .85, .98, 1.12, 1.15, 1.4, 1.55, 1.68, 1.8, 1.85][w - 1]; g.dmgMult = (1 + (w - 1) * .035) * [.6, .72, .88, 1, 1.08, 1.3, 1.38, 1.48, 1.55, 1.6][w - 1];
   ev.mod = w >= 6 && w <= 9 ? ev.order[w - 6] : null;
   const p = g.players[0];
   if (boss) {
     g.queue = []; g.pool = [];
     const hp = (w === 5 ? 1.25 : 2), y = p.y > g.H / 2 ? g.H * .33 : g.H * .67;
-    SB.enemies.spawn(boss, g.W / 2, Math.max(260, y), hp, w === 5 ? 1.05 : 1.45);
+    SB.enemies.spawn(boss, g.W / 2, Math.max(260, y), hp, w === 5 ? 1.15 : 1.6);
     g.banner = { title: D.bosses[boss].name, sub: D.bosses[boss].sub, t: 3 };
     M.dropCrate(g);
     return;

@@ -6,7 +6,7 @@ const icon = n => SB.icon(n);
 const $ = id => document.getElementById(id);
 const btn = (label, onclick, cls = '', extra = {}) => h('button', { type: 'button', class: 'btn ' + cls, onclick, ...extra }, label);
 const keyName = code => code ? code.slice(3) : '';
-let buttons = [], bar = null, slots = [], sig = '';
+let buttons = [], bar = null, slots = [], sig = '', ultEl = null, ult = null;
 
 const pips = a => h('span', { class: 'pips' + (a.evo ? ' evo' : '') }, Array.from({ length: A.MAX }, (_, i) => h('i', { class: i < a.lv ? 'on' : '' })));
 
@@ -37,11 +37,21 @@ const enter = UI.enterGame, hud = UI.hud;
 UI.enterGame = () => {
   enter(); buttons = []; sig = '';
   bar = h('div', { class: 'abar' }); $('hud').append(bar);
+  const d = SB.game.me().ult && D.robots[SB.game.me().kind].ult;
+  const fill = h('i'), pct = h('b');
+  ultEl = h('button', { type: 'button', class: 'ultbtn', style: `--u:${d.color}`, 'data-tip': `${d.name}: ${d.text}`, 'aria-label': 'Ultimate: ' + d.name, onmousedown: e => e.preventDefault(), onclick: () => SB.game.ult() },
+    h('span', { class: 'ring' }, fill, pct), h('small', {}, d.name), h('kbd', {}, 'V'));
+  ult = { fill, pct }; $('hud').append(ultEl);
 };
 UI.hud = () => {
   hud();
   const g = SB.game.state, p = SB.game.me();
   if (!bar) return;
+  const u = p.ult, on = u.t > 0, v = on ? u.t / D.robots[p.kind].ult.dur : u.charge / 100;
+  ult.fill.style.setProperty('--v', Math.round(U.clamp(v, 0, 1) * 100));
+  const label = on ? 'ACTIVE' : u.charge >= 100 ? 'READY' : Math.floor(u.charge) + '%';
+  if (ult.pct.textContent !== label) ult.pct.textContent = label;
+  ultEl.classList.toggle('ready', !on && u.charge >= 100 && !p.down); ultEl.classList.toggle('on', on);
   const s = signature(p);
   if (s !== sig) { sig = s; buildBar(); if ($('loadout')) renderLoadout(); }
   p.abil.forEach((a, i) => {

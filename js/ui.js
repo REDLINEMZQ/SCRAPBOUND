@@ -90,9 +90,9 @@ const Screens = {
       })),
       h('div', { class: 'deploybar panel' },
         robotPreview(d.robot, d.equipped, 90),
-        h('div', { class: 'grow' }, h('b', {}, D.robots[d.robot].name), h('p', { class: 'muted' }, D.robots[d.robot].ability + ': ' + D.robots[d.robot].abilityText)),
+        h('div', { class: 'grow' }, h('b', {}, D.robots[d.robot].name), h('p', { class: 'muted' }, D.robots[d.robot].ability + ': ' + D.robots[d.robot].abilityText), h('p', { class: 'ability ultline', style: `--u:${D.robots[d.robot].ult.color}` }, h('b', {}, 'Ultimate · ' + D.robots[d.robot].ult.name + ': '), D.robots[d.robot].ult.text)),
         btn('Change robot', () => UI.show('garage')), btn('Online co-op', () => UI.show('coop')), btn('START RUN', startSolo, 'primary big')),
-      h('p', { class: 'muted keys' }, 'WASD move · Mouse aim · Hold left-click to attack · Space dash · Q E R F abilities · Tab upgrades · Esc pause'));
+      h('p', { class: 'muted keys' }, 'WASD move · Mouse aim · Hold left-click to attack · Space dash · Q E R F abilities · V or right-click ultimate · Tab upgrades · Esc pause'));
   },
 
   coop() {
@@ -117,6 +117,7 @@ const Screens = {
           robotPreview(id, d.equipped, 160), h('h3', {}, R.name), h('small', {}, R.tag), h('p', { class: 'muted' }, R.desc),
           stat('Health', R.hp, 200), stat('Speed', R.speed, 300), stat('Damage', R.damage, 28), stat('Attacks/s', R.rate, 4.2), stat('Armor %', R.armor * 100, 25), stat('Crit %', R.crit * 100, 20),
           h('p', { class: 'ability' }, h('b', {}, R.ability + ': '), R.abilityText),
+          h('p', { class: 'ability ultline', style: `--u:${R.ult.color}` }, h('b', {}, 'Ultimate · ' + R.ult.name + ': '), R.ult.text),
           open ? btn(d.robot === id ? 'Active' : 'Select', () => { d.robot = id; SB.save.write(); UI.show('garage'); }, d.robot === id ? 'primary' : '') :
             h('p', { class: 'lockline' }, `Locked: ${R.unlock.text} (${Math.min(SB.save.stat(R.unlock.stat), R.unlock.n)}/${R.unlock.n})`));
       })),
@@ -254,10 +255,10 @@ function settingsPanel() {
       try { document.fullscreenElement ? await document.exitFullscreen() : await document.documentElement.requestFullscreen(); b.textContent = document.fullscreenElement ? 'Exit fullscreen' : 'Enter fullscreen'; }
       catch { SB.toast('This window does not allow fullscreen. Try your browser\'s F11 key.'); }
     })),
-    h('div', { class: 'keylist' }, [['W A S D / arrows', 'Move'], ['Mouse', 'Aim'], ['Left click (hold)', 'Attack'], ['Space', 'Dash'], ['Q E R F C', 'Active abilities'], ['Tab or B', 'Upgrade panel'], ['Esc or P', 'Pause'], ['1 2 3', 'Choose upgrade']].map(([k, v]) => h('div', {}, h('kbd', {}, k), h('span', {}, v)))));
+    h('div', { class: 'keylist' }, [['W A S D / arrows', 'Move'], ['Mouse', 'Aim'], ['Left click (hold)', 'Attack'], ['Space', 'Dash'], ['Q E R F C', 'Active abilities'], ['V or right-click', 'Ultimate'], ['Tab or B', 'Upgrade panel'], ['Esc or P', 'Pause'], ['1 2 3', 'Choose upgrade']].map(([k, v]) => h('div', {}, h('kbd', {}, k), h('span', {}, v)))));
 }
 
-const updates = () => modal('Update 1.5', h('ul', {}, ['Midnight Mayhem: a ten-wave event mode you can play at any time', 'Firework Launcher, celebration crates, golden machines and chaos modifiers', 'Two new bosses: Foreman Fizz and the Midnight Engine', 'Event cosmetics, collectibles, titles and a victory celebration'].map(x => h('li', {}, x))));
+const updates = () => modal('Update 1.6', h('ul', {}, ['Ultimates: every robot has its own big move, charged by fighting (V or right-click)', 'Midnight Mayhem: a ten-wave event mode you can play at any time', 'Two new bosses, event cosmetics, collectibles and titles'].map(x => h('li', {}, x))));
 const credits = () => modal('Credits', h('div', {}, h('p', {}, 'SCRAPBOUND: an original browser game.'), h('p', { class: 'muted' }, 'Fonts: Chakra Petch and Share Tech Mono (SIL Open Font Licence). '), h('p', { class: 'muted' }, 'All artwork is drawn in code and all sound and music are synthesised in your browser. Co-op networking uses the open-source PeerJS library (MIT licence).')), [{ label: 'Close' }]);
 
 Object.assign(UI, { Screens, page, btn, money, modal, robotPreview, preview, toMenu: () => toMenu(), clearOverlays: () => clearOverlays() });

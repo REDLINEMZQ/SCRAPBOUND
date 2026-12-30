@@ -153,6 +153,7 @@ function effects(g, dt) {
   for (const a of g.arcs) a.t -= dt;
   g.parts = g.parts.filter(p => p.t > 0); g.texts = g.texts.filter(t => t.t > 0); g.rings = g.rings.filter(r => r.t > 0); g.arcs = g.arcs.filter(a => a.t > 0);
   if (g.banner && (g.banner.t -= dt) <= 0) g.banner = null;
+  if (g.cut && (g.cut.t -= dt) <= 0) g.cut = null;
   SB.boss.visual(g, dt);
   g.shake = Math.max(0, g.shake - dt * 40); g.hurtFlash = Math.max(0, g.hurtFlash - dt);
 }
@@ -174,6 +175,7 @@ Game.step = dt => {
   readInput(g);
   if (g.paused && !g.net) return;
   if (g.choices) return;
+  if (g.freeze > 0) { g.freeze -= dt; effects(g, dt * .35); return; }
   const cine = SB.boss.cinematic(g);
   if (g.lootDelay > 0) g.lootDelay -= dt;
   if (g.loot > 0 && g.phase !== 'won' && !cine && g.lootDelay <= 0) { openChoices(g, 'boss'); return; }
@@ -194,15 +196,17 @@ Game.step = dt => {
     else if (g.queue.length < 3 && g.pool.length) g.queue.push(U.pick(g.pool));
   }
   g.grid.build(g.enemies);
-  for (const p of g.players) E().updatePlayer(p, dt);
-  SB.enemies.update(dt);
+  g.timeScale = SB.ult.timeScale(g);
+  const et = dt * g.timeScale; // machines run on this clock
+  for (const p of g.players) { E().updatePlayer(p, dt); SB.ult.update(p, dt); }
+  SB.enemies.update(et);
   g.grid.build(g.enemies);
   E().updateProjectiles(dt);
-  SB.enemies.updateZones(dt);
-  if (!cine) hazards(g, dt);
+  SB.enemies.updateZones(et);
+  if (!cine) hazards(g, et);
   E().updatePickups(dt);
   SB.mayhem.update(g, dt);
-  for (const d of g.delayed) if ((d.t -= dt) <= 0) d.fn();
+  for (const d of g.delayed) if ((d.t -= d.boss ? et : dt) <= 0) d.fn();
   g.delayed = g.delayed.filter(d => d.t > 0);
   g.enemies = g.enemies.filter(e => !e.dead);
   effects(g, dt);
@@ -246,6 +250,12 @@ Game.end = (won, quiet = false) => {
   Game.bank(s);
   if (!quiet) (s.event ? SB.mayhemUI.showResults : SB.ui.showResults)(s);
   return s;
+};
+
+Game.ult = () => {
+  const g = Game.state;
+  if (!g || g.over || g.choices || (g.paused && !g.net)) return;
+  if (g.net === 'guest') SB.coop.ult(); else SB.ult.use(Game.me());
 };
 
 // Keyboard and HUD buttons both come through here. A co-op guest asks the host.
@@ -386,8 +396,9 @@ function renderGame(t, dt) {
     if (p.down) { ctx.globalAlpha = .35; Art().robot(ctx, p.x, p.y, p.kind, p.look, { t: 0, aim: 1.4 }); ctx.globalAlpha = 1; return; }
     if (g.players.length > 1) { ctx.strokeStyle = i === g.meIndex ? '#4fd8ff' : '#ffb43d'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(p.x, p.y + p.r * .8, p.r * 1.3, p.r * .6, 0, 0, TAU); ctx.stroke(); }
     SB.abil.drawUnder(ctx, p, t);
+    SB.ult.drawUnder(ctx, p, t);
     ctx.globalAlpha = p.inv > 0 && !p.flash && Math.sin(t * 40) > 0 ? .6 : 1;
-    Art().robot(ctx, p.x, p.y, p.kind, p.look, { t: t + i, aim: p.aim, move: p.move, recoil: p.recoil, flash: p.flash > 0 });
+    if (!SB.ult.hidden(p)) Art().robot(ctx, p.x, p.y, p.kind, p.look, { t: t + i, aim: p.aim, move: p.move, recoil: p.recoil, flash: p.flash > 0 });
     ctx.globalAlpha = 1;
     SB.abil.drawOver(ctx, p, t);
     if (p.swing > 0) { ctx.strokeStyle = '#dff7ff'; ctx.lineWidth = 9; ctx.globalAlpha = p.swing / .16; ctx.beginPath(); const off = (1 - p.swing / .16) * 1.6 - .8; ctx.arc(p.x, p.y, p.r + 34, p.aim + off - .7, p.aim + off + .7); ctx.stroke(); ctx.globalAlpha = 1; }
@@ -400,6 +411,7 @@ function renderGame(t, dt) {
     for (let j = 0; j < (p.mods.blades || 0); j++) { const a = p.bladeA + j * TAU / p.mods.blades; ctx.save(); ctx.translate(p.x + Math.cos(a) * (p.bladeR || 82), p.y + Math.sin(a) * (p.bladeR || 82)); ctx.rotate(t * 14); Art().glow(ctx, 0, 0, 22, '#cfe8ff', .5); ctx.fillStyle = SB.abil.get(p, 'saw')?.evo ? '#ff6a4d' : '#d6dde8'; ctx.beginPath(); for (let q = 0; q < 16; q++) { const r = q % 2 ? 9 : 15, b = q / 16 * TAU; ctx.lineTo(Math.cos(b) * r, Math.sin(b) * r); } ctx.fill(); ctx.fillStyle = '#2b3242'; ctx.beginPath(); ctx.arc(0, 0, 4, 0, TAU); ctx.fill(); ctx.restore(); }
   });
   if (g.event) SB.mayhemArt.crates(ctx, g, t);
+  for (const p of g.players) if (!p.down) SB.ult.drawOver(ctx, p, t);
   for (const sh of g.shots) drawShot(sh);
   for (const b of g.bullets) { Art().glow(ctx, b.x, b.y, b.r * 3.2, b.color); ctx.fillStyle = b.color; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, TAU); ctx.fill(); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(b.x, b.y, b.r * .45, 0, TAU); ctx.fill(); ctx.strokeStyle = '#12060a'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(b.x, b.y, b.r + 1, 0, TAU); ctx.stroke(); }
   ctx.globalCompositeOperation = 'lighter';
@@ -425,6 +437,7 @@ function renderGame(t, dt) {
     const gr = ctx.createRadialGradient(view.w / 2, view.h / 2, Math.min(view.w, view.h) * .3, view.w / 2, view.h / 2, Math.max(view.w, view.h) * .7);
     gr.addColorStop(0, SB.boss.color(boss) + '00'); gr.addColorStop(1, SB.boss.color(boss)); ctx.globalAlpha = pulse * boss.phase; ctx.fillStyle = gr; ctx.fillRect(0, 0, view.w, view.h); ctx.globalAlpha = 1;
   }
+  SB.ult.drawScreen(ctx, g, view.w, view.h);
   if (g.bars > 0) { const bh = Math.min(64, view.h * .09) * g.bars; ctx.fillStyle = '#000'; ctx.fillRect(0, 0, view.w, bh); ctx.fillRect(0, view.h - bh, view.w, bh); }
   if (g.hurtFlash > 0) { ctx.fillStyle = `rgba(255,40,60,${g.hurtFlash * .7})`; ctx.fillRect(0, 0, view.w, view.h); }
   // arrows to off-screen threats when only a few remain
@@ -538,6 +551,7 @@ Game.init = () => {
       if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat && !SB.admin.close() && !SB.ui.closeLoadout()) SB.ui.togglePause();
       if (/^Digit[123]$/.test(e.code)) SB.ui.pickKey(+e.code.slice(5) - 1);
       if (e.code === 'Tab' || e.code === 'KeyB') { e.preventDefault(); if (!e.repeat) SB.ui.toggleLoadout(); }
+      if (e.code === SB.ult.KEY && !e.repeat && !e.ctrlKey && !e.metaKey) Game.ult();
       const slot = SB.abil.KEYS.indexOf(e.code);
       if (slot >= 0 && !e.repeat && !e.ctrlKey && !e.metaKey) { const a = SB.abil.actives(Game.me())[slot]; if (a) Game.cast(Game.me().abil.indexOf(a)); }
     } else if (e.code === 'Escape' && !SB.admin.close()) SB.ui.back();
@@ -546,7 +560,7 @@ Game.init = () => {
   });
   addEventListener('keyup', e => keys.delete(e.code));
   addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
-  cv.addEventListener('mousedown', e => { if (e.button === 0) { mouse.down = true; mouse.x = e.clientX; mouse.y = e.clientY; } });
+  cv.addEventListener('mousedown', e => { if (e.button === 2 && Game.mode === 'play') Game.ult(); if (e.button === 0) { mouse.down = true; mouse.x = e.clientX; mouse.y = e.clientY; } });
   addEventListener('mouseup', e => { if (e.button === 0) mouse.down = false; });
   cv.addEventListener('contextmenu', e => e.preventDefault());
   addEventListener('blur', () => { keys.clear(); mouse.down = false; });

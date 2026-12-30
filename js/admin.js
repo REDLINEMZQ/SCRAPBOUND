@@ -91,6 +91,7 @@ function panel(body) {
       btn('Full heal', cheat((g, p) => { p.hp = p.maxHp; p.shield = p.maxShield; p.down = false; }, 'Healed')),
       btn('Level up', cheat(g => SB.game.addXp(g.xpNeed - g.xp), 'Level up queued. Close the panel to choose.')),
       btn('+500 run scrap', cheat(() => SB.game.addScrap(500), '+500 scrap')),
+      btn('Charge ultimate', cheat((g, p) => { p.ult.t = 0; p.ult.charge = 100; }, 'Ultimate ready: press V')),
       btn('Destroy all enemies', cheat((g, p) => { g.queue = []; for (const e of [...g.enemies]) if (!e.dead) SB.enemies.kill(e, p); g.bullets = []; }, 'Arena cleared'))),
     group('Waves', waveIn, btn('Jump to wave', cheat(g => jumpTo(g, +waveIn.value)))),
     group('Spawn', ...[...Object.keys(D.enemies), ...Object.keys(D.bosses)].map(t => btn((D.enemies[t] || D.bosses[t]).name.replace('THE ', ''), spawn(t)))),

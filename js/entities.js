@@ -21,6 +21,7 @@ E.createPlayer = (kind, look, name, x, y) => {
   if (kind === 'tesla') p.mods.arc = 1;
   if (kind === 'inferno') { p.mods.explosive = 1; p.mods.afterburn = 1; }
   SB.abil.init(p);
+  SB.ult.init(p);
   return p;
 };
 E.allyMult = p => p.kind === 'engineer' ? 1.4 : 1;
@@ -66,6 +67,7 @@ E.hurtEnemy = (e, amount, p, kx = 0, ky = 0, crit = false, quiet = false) => {
   if (e.affix === 'armored') amount *= .5;
   if (e.boss && (amount = SB.boss.damage(e, amount)) <= 0) return false;
   if (p?.stats) p.stats.dealt += Math.max(0, Math.min(amount, e.hp));
+  if (p?.ult && e.boss) SB.ult.gain(p, amount / e.maxHp * 90);
   e.hp -= amount; e.flash = .09; e.sinceHit = 0;
   const heavy = e.boss ? .02 : e.type === 'bruiser' || e.type === 'sentinel' ? .25 : 1;
   e.kx += kx * heavy; e.ky += ky * heavy;
@@ -82,7 +84,7 @@ E.explode = (x, y, radius, dmg, p, color = '#ffa13d') => {
   E.fx('ring', x, y, color, radius); E.fx('spark', x, y, color, 10); snd('boom');
 };
 E.hurtPlayer = (p, amount, sx, sy) => {
-  if (p.down || p.inv > 0 || p.dashT > 0 || G().over) return;
+  if (p.down || p.inv > 0 || p.dashT > 0 || G().over || SB.ult.immune(p)) return;
   if (SB.admin?.god && p === SB.game.me()) return;
   let dmg = amount * (1 - p.armor);
   p.shieldWait = 7;
@@ -108,10 +110,10 @@ E.hurtPlayer = (p, amount, sx, sy) => {
 E.shoot = (p, x, y, a, dmg, opts = {}) => {
   const w = opts.weapon, v = p.shotSpeed * (w?.speed || 1);
   G().shots.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, a, dmg, owner: p, r: w?.dmg > 1.5 ? 9 : 5, life: w?.life || .85, fx: w?.fx || p.look.attack,
-    pierce: opts.ally ? opts.pierce || 0 : (p.mods.pierce || 0) + (w?.pierce || 0), bounce: opts.ally ? 0 : p.mods.ricochet || 0, explosive: opts.ally ? 0 : (p.mods.explosive || 0) + (w?.explosive || 0), fw: !!w?.fw, ally: !!opts.ally, hit: new Set() });
+    pierce: opts.ally ? opts.pierce || 0 : (p.mods.pierce || 0) + (w?.pierce || 0), bounce: opts.ally ? 0 : p.mods.ricochet || 0, explosive: opts.ally ? 0 : (p.mods.explosive || 0) + (w?.explosive || 0), fw: !!w?.fw, ally: !!opts.ally, ult: !!opts.ult, hit: new Set() });
 };
 function attack(p) {
-  p.atkCd = 1 / (p.rate * (p.haste > 0 ? 1.4 : 1) * (p.ocT > 0 ? 1 + p.ocPow : 1) * (p.ev?.rate > 0 ? 1.4 : 1));
+  p.atkCd = 1 / (p.rate * (p.haste > 0 ? 1.4 : 1) * (p.ocT > 0 ? 1 + p.ocPow : 1) * (p.ev?.rate > 0 ? 1.4 : 1) * SB.ult.rate(p));
   p.attacks++; p.recoil = 1;
   const w = p.ev?.fw > 0 ? SB.mayhem.LAUNCHER : D.weapons[p.weapon];
   if (w) p.atkCd /= w.rate;
@@ -168,14 +170,14 @@ E.updatePlayer = (p, dt) => {
   } else {
     const k = 1 - Math.pow(.0001, dt); // quick acceleration, short slide
     const boost = p.ocT > 0 && SB.abil.get(p, 'overclock')?.lv >= 5 ? 1.25 : 1;
-    const rush = p.ev?.speed > 0 ? 1.3 : 1;
+    const rush = (p.ev?.speed > 0 ? 1.3 : 1) * SB.ult.speed(p);
     p.vx = U.lerp(p.vx, mx * p.speed * boost * rush, k); p.vy = U.lerp(p.vy, my * p.speed * boost * rush, k);
     p.x += p.vx * dt; p.y += p.vy * dt;
   }
   p.x = U.clamp(p.x, 80, g.W - 80); p.y = U.clamp(p.y, 80, g.H - 80);
   const trail = D.cosmeticById[p.look.trail];
   if (trail.color && p.move && Math.random() < dt * 30 && SB.save.data.settings.particles) g.parts.push({ x: p.x + U.rand(-8, 8), y: p.y + p.r * .8, vx: -p.vx * .15, vy: -p.vy * .15, color: SB.art.color(trail.color, g.time * 9), t: .5, size: trail.style ? U.rand(6, 10) : U.rand(2, 4.5), shape: trail.style });
-  if (inp.fire && p.atkCd <= 0) attack(p);
+  if (inp.fire && p.atkCd <= 0 && !SB.ult.busy(p)) attack(p);
   if (p.mods.regen) p.hp = Math.min(p.maxHp, p.hp + p.mods.regen * dt);
   p.shieldWait -= dt; if (p.shieldWait <= 0 && p.shield < p.maxShield) p.shield = Math.min(p.maxShield, p.shield + 20 * dt);
   // companions
@@ -200,7 +202,7 @@ E.updatePlayer = (p, dt) => {
 };
 
 E.updateProjectiles = dt => {
-  const g = G(), grid = g.grid;
+  const g = G(), grid = g.grid, ts = g.timeScale || 1; // hostile shots obey slowed time
   for (const s of g.shots) {
     s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt;
     if (s.x < 60 || s.y < 60 || s.x > g.W - 60 || s.y > g.H - 60) s.life = 0;
@@ -209,7 +211,7 @@ E.updateProjectiles = dt => {
       if (e.dead || e.spawn > 0 || s.hit.has(e) || U.dist2(s.x, s.y, e.x, e.y) > (e.r + s.r) ** 2) continue;
       s.hit.add(e);
       const p = s.owner, crit = p.edge > 0 || Math.random() < p.crit, dmg = s.dmg * (crit ? p.critMult : 1);
-      E.hurtEnemy(e, dmg, p, s.vx * .22 * p.knock, s.vy * .22 * p.knock, crit);
+      E.hurtEnemy(e, s.ult ? SB.ult.clip(p, e, dmg) : dmg, p, s.vx * .22 * p.knock, s.vy * .22 * p.knock, crit);
       E.fx('spark', s.x, s.y, '#cfefff', 4);
       if (s.explosive) E.explode(s.x, s.y, 45 + s.explosive * 18, dmg * .45, p);
       if (s.bounce > 0) {
@@ -224,7 +226,7 @@ E.updateProjectiles = dt => {
   for (const b of g.bullets) {
     let slow = 1;
     for (const p of g.players) if (!p.down && p.mods.barrier && U.dist2(b.x, b.y, p.x, p.y) < (100 + p.mods.barrier * 30) ** 2) slow = Math.min(slow, 1 - .2 - p.mods.barrier * .12);
-    b.x += b.vx * dt * slow; b.y += b.vy * dt * slow; b.life -= dt;
+    b.x += b.vx * dt * slow * ts; b.y += b.vy * dt * slow * ts; b.life -= dt * ts;
     for (const p of g.players) if (!p.down && b.life > 0 && U.dist2(b.x, b.y, p.x, p.y) < (p.r * .8 + b.r) ** 2) { if (p.dashT <= 0 && p.inv <= 0) { E.hurtPlayer(p, b.dmg, b.x - b.vx, b.y - b.vy); b.life = 0; } }
     if (b.x < 50 || b.y < 50 || b.x > g.W - 50 || b.y > g.H - 50) b.life = 0;
   }

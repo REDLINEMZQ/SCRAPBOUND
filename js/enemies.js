@@ -24,6 +24,7 @@ En.kill = (e, p) => {
   if (e.elite) { if (p?.stats) p.stats.elites++; if (Math.random() < .25) g.pickups.push({ type: 'hp', value: 18, x: e.x, y: e.y, vx: 0, vy: 0, pull: false, id: ++g.nextId }); E().fx('ring', e.x, e.y, D.affixes[e.affix].color, 110); }
   if (e.affix === 'volatile') danger(e.x, e.y, 120, .85, 22 * e.dmgMult, '#ff5a3d');
   if (p) SB.abil.onKill(e, p);
+  if (p && !e.boss) SB.ult.gain(p, e.elite ? 10 : 3);
   if (g.event) SB.mayhem.onKill(g, e, p);
   E().fx('boom', e.x, e.y, (p || g.players[0]).look.boom, e.boss ? 90 : def.elite ? 40 : 14, def.color);
   E().fx('spark', e.x, e.y, def.color, e.boss ? 50 : 6);
@@ -161,7 +162,7 @@ En.updateZones = dt => {
       g.players.forEach((p, i) => { if (!z.hit.includes(i) && Math.abs(Math.sqrt(U.dist2(z.x, z.y, p.x, p.y)) - z.r) < 22 && p.dashT <= 0 && p.inv <= 0) { z.hit.push(i); E().hurtPlayer(p, z.dmg, z.x, z.y); } });
     } else if (z.kind === 'fire') {
       z.t -= dt; z.tick -= dt;
-      if (z.tick <= 0) { z.tick = .3; for (const e of g.enemies) if (!e.dead && U.dist2(z.x, z.y, e.x, e.y) < (z.r + e.r) ** 2) E().hurtEnemy(e, z.dmg, z.owner, 0, 0, false, true); }
+      if (z.tick <= 0) { z.tick = .3; for (const e of g.enemies) if (!e.dead && U.dist2(z.x, z.y, e.x, e.y) < (z.r + e.r) ** 2) E().hurtEnemy(e, z.ult ? SB.ult.clip(z.owner, e, z.dmg) : z.dmg, z.owner, 0, 0, false, true); }
     }
   }
   g.zones = g.zones.filter(z => z.kind === 'wave' ? z.r < z.max : z.t > 0);
